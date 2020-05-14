@@ -190,7 +190,7 @@ void join_network() {
             uint32_t delay_s = (dot->getNextTxMs() / 1000) + 1;
             if (delay_s < 5) {
                 logInfo("waiting %lu s until next free channel", delay_s);
-                wait(delay_s);
+                ThisThread::sleep_for(delay_s*1000);
             } else {
                 logInfo("sleeping %lu s until next free channel", delay_s);
                 dot->sleep(delay_s, mDot::RTC_ALARM, false);
@@ -200,15 +200,9 @@ void join_network() {
 }
 
 void sleep_wake_rtc_only(uint32_t delay_s) {
-    // in some frequency bands we need to wait until another channel is available before transmitting again
-    // wait at least 10s between transmissions
-    uint32_t delay_s = dot->getNextTxMs() / 1000;
-    if (delay_s < 10) {
-        delay_s = 10;
-    }
     
-    logInfo("%ssleeping %lus", deepsleep ? "deep" : "", delay_s);
-    logInfo("application will %s after waking up", deepsleep ? "execute from beginning" : "resume");
+    logInfo("%ssleeping %lus", DEEPSLEEP_EN ? "deep" : "", delay_s);
+    logInfo("application will %s after waking up", DEEPSLEEP_EN ? "execute from beginning" : "resume");
 
     // lowest current consumption in sleep mode can only be achieved by configuring IOs as analog inputs with no pull resistors
     // the library handles all internal IOs automatically, but the external IOs are the application's responsibility
@@ -220,7 +214,7 @@ void sleep_wake_rtc_only(uint32_t delay_s) {
     //   * configure IOs to reduce current consumption
     //   * sleep
     //   * restore IO configuration
-    if (! deepsleep) {
+    if (! DEEPSLEEP_EN) {
 	// save the GPIO state.
 	sleep_save_io();
 
@@ -229,9 +223,9 @@ void sleep_wake_rtc_only(uint32_t delay_s) {
     }
     
     // go to sleep/deepsleep for delay_s seconds and wake using the RTC alarm
-    dot->sleep(delay_s, mDot::RTC_ALARM, deepsleep);
+    dot->sleep(delay_s, mDot::RTC_ALARM, DEEPSLEEP_EN);
 
-    if (! deepsleep) {
+    if (! DEEPSLEEP_EN) {
 	// restore the GPIO state.
 	sleep_restore_io();
     }

@@ -39,7 +39,6 @@ void update_network_link_check_config(uint8_t link_check_count, uint8_t link_che
 
 void join_network();
 
-
 void display_config();
 
 void sleep_wake_rtc_only(bool deepsleep);

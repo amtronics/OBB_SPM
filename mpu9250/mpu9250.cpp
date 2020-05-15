@@ -21,45 +21,32 @@
 InvMpu mpu9250;
 
 int mpu_initialize() {
+  int ret=0;
+  
+  ret = mpu9250.testConnection();
+  ret = mpu9250.mpu_init();
+  ret = mpu9250.mpu_set_accel_fsr(4);       //4G Accel Range
+  ret = mpu9250.mpu_set_sample_rate(100);   //100Hz sampling
+  ret = mpu9250.mpu_set_lpf(42);            //LPF = 42Hz
+  ret = mpu9250.mpu_configure_fifo(INV_XYZ_ACCEL);
+  ret = mpu9250.mpu_set_sensors(INV_XYZ_ACCEL);
 
-    mpu9250.testConnection();
-    mpu9250.mpu_init();
-    mpu9250.mpu_set_sensors(INV_XYZ_ACCEL);
-    mpu9250.mpu_configure_fifo(INV_XYZ_ACCEL);
-    mpu9250.mpu_set_sample_rate(TRIAL_SAMPLE_RATE);
+  if (ret){
+    return -1;
+  } else {
+    return 0;
+  }
+
 }
 
-
-int Sensor::run_calibration() {
+void mpu_run_calibration() {
 
   int max_sample_count = 100;
   int effective_sample_count = 0;
-  int32_t accelSum[3] = {0}, gyroSum[3] = {0};
-  float yprSum[3] = {0};
+  int32_t accelSum[3] = {0};
+  int ret;
 
-  setLpMotionInterruptMode(0);
-  setFSR(8, 250);
-  resetFifo();
-
-  for (int j = 0; j < max_sample_count; j++) {
-    if (!updateQuaternions(0)) {
-      effective_sample_count++;
-      for (int i = 0; i < 3; i++) {
-        accelSum[i] += accel[i];
-        gyroSum[i] += gyro[i];
-      }
-      wait_ms(5);
-    }
-  }
-
-  for (int i = 0; i < 3; i++) {
-    accelBias[i] = accelSum[i] / effective_sample_count;
-    gyroBias[i] = gyroSum[i] / effective_sample_count;
-  }
-
-  effective_sample_count = 0;
-  setFSR(2, 2000);
-  resetFifo();
+  ret = mpu9250.mpu_reset_fifo();
 
   wait_ms(2000);
 
@@ -112,28 +99,6 @@ int Sensor::run_self_test() {
     return 0;
   }
   return -1;
-}
-
-int Sensor::updateQuaternions(bool yprEnabled) {
-  long quat[4];
-  short sensors;
-  int fail_count = 0;
-
-  while (dmp.dmp_read_fifo(gyro, accel, quat, NULL, &sensors, &fifoCount) !=
-         0) {
-    fail_count++;
-    if (fail_count > 50)
-      return -1;
-  }
-
-  if (yprEnabled) {
-    q.set(quat);
-    dmp.dmpGetGravity(&gravity, &q);
-    dmp.dmpGetYawPitchRoll(ypr, &q, &gravity);
-  } else
-    dmp.mpu_get_compass_reg(compass, NULL);
-
-  return 0;
 }
 
 int Sensor::getMotionInterrupt() {

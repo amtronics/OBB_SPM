@@ -66,7 +66,12 @@
 /* #warning "No compass = less profit for Invensense. Lame." */
 #endif
 
-// static int set_int_enable(unsigned char enable);
+/*
+    Disable compass
+ */
+#if defined(AK89xx_SECONDARY)
+#undef AK89xx_SECONDARY
+#endif
 
 /* Hardware registers needed by driver. */
 struct gyro_reg_s {
@@ -557,6 +562,7 @@ int InvMpu::set_int_enable(unsigned char enable) {
   }
   return 0;
 }
+
 int InvMpu::mpu_reset(void) {
   unsigned char data[6];
   data[0] = BIT_RESET;
@@ -1685,7 +1691,7 @@ int InvMpu::mpu_read_fifo(short *gyro, short *accel, unsigned long *timestamp,
   fifo_count = (data[0] << 8) | data[1];
   if (fifo_count < packet_size)
     return 0;
-  //    logDebug("FIFO count: %hd\n", fifo_count);
+  logDebug("FIFO count: %hd\n", fifo_count);
   if (fifo_count > (st.hw->max_fifo >> 1)) {
     /* FIFO is 50% full, better check overflow bit. */
     if (readBytes(st.hw->addr, st.reg->int_status, 1, data))

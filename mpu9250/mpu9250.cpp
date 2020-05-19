@@ -19,16 +19,24 @@
 #include "inv_mpu.h"
 #include "mpu9250_constants.h"
 
-Imu::Imu() {}
+Imu::Imu(uint16_t threshold, uint16_t lp_frequency, uint16_t low_pass_filter,
+         uint16_t sample_frequency, uint16_t accel_fullscale) {
+
+  _LP_threshold = threshold;
+  _LP_frequency = lp_frequency;
+  _LPF = low_pass_filter;
+  _sample_rate = sample_frequency;
+  _FSR = accel_fullscale;
+}
 
 int Imu::begin() {
   int ret = 0;
 
   ret = mpu9250.testConnection();
   ret = mpu9250.mpu_init();
-  ret = mpu9250.mpu_set_accel_fsr(4);    // 4G Accel Range
-  ret = mpu9250.mpu_set_sample_rate(60); // 60Hz sampling
-  ret = mpu9250.mpu_set_lpf(42);         // LPF = 42Hz
+  ret = mpu9250.mpu_set_accel_fsr(_FSR);
+  ret = mpu9250.mpu_set_sample_rate(_sample_rate);
+  ret = mpu9250.mpu_set_lpf(_LPF);
   ret = mpu9250.mpu_configure_fifo(INV_XYZ_ACCEL);
   ret = mpu9250.mpu_set_sensors(INV_XYZ_ACCEL);
 
@@ -39,13 +47,13 @@ int Imu::begin() {
   }
 }
 
-int Imu::sleep(unsigned char enable){
-    unsigned char sensors = INV_XYZ_ACCEL;
-    if (!enable){
-        sensors = 0; //driver will put the imu to sleep if no sensor is detected
-    }
+int Imu::sleep(unsigned char enable) {
+  unsigned char sensors = INV_XYZ_ACCEL;
+  if (!enable) {
+    sensors = 0; // driver will put the imu to sleep if no sensor is detected
+  }
 
-    return mpu9250.mpu_set_sensors(sensors);
+  return mpu9250.mpu_set_sensors(sensors);
 }
 
 int Imu::set_accel_fsr(unsigned char fsr) {
@@ -109,14 +117,14 @@ short Imu::is_wake_on_motion(void) {
 float Imu::calcAccel(int axis) { return (float)axis / (float)_accel_sens; }
 
 int Imu::lp_motion_interrupt(unsigned char enable) {
-    unsigned short freq = this->lp_freq;
-    
-    if (!enable){
-        //this will disable the LP mode
-        freq = 0; 
-    }
-    
-    return mpu9250.mpu_lp_motion_interrupt(this->lp_threshold, 0, freq);
+  unsigned short freq = this->_LP_frequency;
+
+  if (!enable) {
+    // this will disable the LP mode
+    freq = 0;
+  }
+
+  return mpu9250.mpu_lp_motion_interrupt(this->_LP_threshold, 0, freq);
 }
 
 int Imu::run_calibration() {

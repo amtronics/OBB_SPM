@@ -1,5 +1,6 @@
 #include "dot_util.h"
 #include "settings_lora.h"
+#include "settings_common.h"
 
 uint32_t portA[6];
 uint32_t portB[6];

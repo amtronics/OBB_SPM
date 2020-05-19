@@ -25,14 +25,19 @@ class Imu {
 private:
   InvMpu mpu9250;
   unsigned short _accel_sens;
-  const int FIFO_BUFFER_SIZE = 512;  // Max FIFO buffer size
-  unsigned short lp_threshold = 500; // 500mG = 0.5G
-  unsigned short lp_freq = 10;       // 10 Hz
+  const int FIFO_BUFFER_SIZE = 512; // Max FIFO buffer size
+  unsigned short _LP_threshold;
+  unsigned short _LP_frequency;
+  unsigned short _LPF;
+  unsigned short _sample_rate;
+  unsigned short _FSR;
 
 public:
   short ax, ay, az;
 
-  Imu();
+  Imu(uint16_t threshold, uint16_t lp_frequency, uint16_t low_pass_filter,
+      uint16_t sample_frequency, uint16_t accel_fullscale);
+
   int begin();
   int set_accel_fsr(unsigned char fsr);
   int set_accel_lpf(unsigned short lpf);

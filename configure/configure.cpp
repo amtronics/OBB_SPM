@@ -16,4 +16,5 @@
  */
 
 #include "configure.h"
+
 void configure_initialise() {}

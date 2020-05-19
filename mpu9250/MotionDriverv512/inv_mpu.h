@@ -4,32 +4,6 @@
 #include "mDot.h"
 #include "mbed.h"
 
-#define INV_X_GYRO (0x40)
-#define INV_Y_GYRO (0x20)
-#define INV_Z_GYRO (0x10)
-#define INV_XYZ_GYRO (INV_X_GYRO | INV_Y_GYRO | INV_Z_GYRO)
-#define INV_XYZ_ACCEL (0x08)
-#define INV_XYZ_COMPASS (0x01)
-
-#define MPU_INT_STATUS_DATA_READY (0x0001)
-#define MPU_INT_STATUS_DMP (0x0002)
-#define MPU_INT_STATUS_PLL_READY (0x0004)
-#define MPU_INT_STATUS_I2C_MST (0x0008)
-#define MPU_INT_STATUS_FIFO_OVERFLOW (0x0010)
-#define MPU_INT_STATUS_ZMOT (0x0020)
-#define MPU_INT_STATUS_MOT (0x0040)
-#define MPU_INT_STATUS_FREE_FALL (0x0080)
-#define MPU_INT_STATUS_DMP_0 (0x0100)
-#define MPU_INT_STATUS_DMP_1 (0x0200)
-#define MPU_INT_STATUS_DMP_2 (0x0400)
-#define MPU_INT_STATUS_DMP_3 (0x0800)
-#define MPU_INT_STATUS_DMP_4 (0x1000)
-#define MPU_INT_STATUS_DMP_5 (0x2000)
-
-#define MPU6500_WHO_AM_I_BIT 6
-#define MPU6500_WHO_AM_I_LENGTH 6
-#define MPU6500_RA_WHO_AM_I 0x75
-
 class InvMpu {
 private:
   I2C i2c;
@@ -44,7 +18,6 @@ public:
   bool testConnection();
 
   int mpu_reset(void);
-  // static
   int set_int_enable(unsigned char enable);
   int get_accel_prod_shift(float *st_shift);
   int accel_self_test(long *bias_regular, long *bias_st);
@@ -52,6 +25,9 @@ public:
   int compass_self_test(void);
   int get_st_biases(long *gyro, long *accel, unsigned char hw_test);
   int setup_compass(void);
+int accel_6500_self_test(long *bias_regular, long *bias_st, int debug);
+int  gyro_6500_self_test(long *bias_regular, long *bias_st, int debug);
+int get_st_6500_biases(long *gyro, long *accel, unsigned char hw_test, int debug);
 
   /* Set up APIs */
   int mpu_init(void);
@@ -59,9 +35,9 @@ public:
   int mpu_set_bypass(unsigned char bypass_on);
 
   /* Configuration APIs */
-  int mpu_lp_accel_mode(unsigned char rate);
+  int mpu_lp_accel_mode(unsigned short rate);
   int mpu_lp_motion_interrupt(unsigned short thresh, unsigned char time,
-                              unsigned char lpa_freq);
+                              unsigned short lpa_freq);
   int mpu_set_int_level(unsigned char active_low);
   int mpu_set_int_latched(unsigned char enable);
 

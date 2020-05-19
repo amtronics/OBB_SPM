@@ -17,137 +17,140 @@
 
 #include "mpu9250.h"
 #include "inv_mpu.h"
+#include "mpu9250_constants.h"
 
-InvMpu mpu9250;
+Imu::Imu() {}
 
-int mpu_initialize() {
-  int ret=0;
-  
+int Imu::begin() {
+  int ret = 0;
+
   ret = mpu9250.testConnection();
   ret = mpu9250.mpu_init();
-  ret = mpu9250.mpu_set_accel_fsr(4);       //4G Accel Range
-  ret = mpu9250.mpu_set_sample_rate(100);   //100Hz sampling
-  ret = mpu9250.mpu_set_lpf(42);            //LPF = 42Hz
+  ret = mpu9250.mpu_set_accel_fsr(4);    // 4G Accel Range
+  ret = mpu9250.mpu_set_sample_rate(60); // 60Hz sampling
+  ret = mpu9250.mpu_set_lpf(42);         // LPF = 42Hz
   ret = mpu9250.mpu_configure_fifo(INV_XYZ_ACCEL);
   ret = mpu9250.mpu_set_sensors(INV_XYZ_ACCEL);
 
-  if (ret){
+  if (ret) {
     return -1;
   } else {
     return 0;
   }
-
 }
 
-void mpu_run_calibration() {
-
-  int max_sample_count = 100;
-  int effective_sample_count = 0;
-  int32_t accelSum[3] = {0};
-  int ret;
-
-  ret = mpu9250.mpu_reset_fifo();
-
-  wait_ms(2000);
-
-  for (int j = 0; j < max_sample_count; j++) {
-    if (!updateQuaternions(1)) {
-      effective_sample_count++;
-      for (int i = 0; i < 3; i++)
-        yprSum[i] += ypr[i];
-      wait_ms(5);
+int Imu::sleep(unsigned char enable){
+    unsigned char sensors = INV_XYZ_ACCEL;
+    if (!enable){
+        sensors = 0; //driver will put the imu to sleep if no sensor is detected
     }
+
+    return mpu9250.mpu_set_sensors(sensors);
+}
+
+int Imu::set_accel_fsr(unsigned char fsr) {
+  unsigned short temp;
+  int ret;
+  ret = mpu9250.mpu_set_accel_fsr(fsr);
+  if (ret)
+    return -1;
+
+  _accel_sens = mpu9250.mpu_get_accel_sens(&temp);
+  return 0;
+}
+
+int Imu::set_accel_lpf(unsigned short lpf) { return mpu9250.mpu_set_lpf(lpf); }
+
+int Imu::set_sample_rate(unsigned short rate) {
+  return mpu9250.mpu_set_sample_rate(rate);
+}
+
+int Imu::is_data_ready(void) {
+  short status;
+  mpu9250.mpu_get_int_status(&status);
+  return (MPU_INT_STATUS_DATA_READY & status);
+}
+
+int Imu::update_accel(void) {
+  short data[3];
+  if (mpu9250.mpu_get_accel_reg(data, NULL))
+    return -1;
+
+  ax = data[0];
+  ay = data[1];
+  az = data[2];
+  return 0;
+}
+
+int Imu::update_fifo(unsigned char *count) {
+  short accel[3];
+  unsigned char sensors;
+
+  if (mpu9250.mpu_read_fifo(NULL, accel, NULL, &sensors, count))
+    return -1;
+
+  if (sensors & INV_XYZ_ACCEL) {
+    ax = accel[0];
+    ay = accel[1];
+    az = accel[2];
   }
-
-  for (int i = 0; i < 3; i++)
-    yprBias[i] = yprSum[i] / effective_sample_count;
-
-  // 1G Due to gravity
-  if (accelBias[0] > accelBias[1] && accelBias[0] > accelBias[2])
-    accelBias[0] = -4096 + accelBias[0];
-  else if (accelBias[1] > accelBias[0] && accelBias[1] > accelBias[2])
-    accelBias[1] = -4096 + accelBias[1];
-  else if (accelBias[2] > accelBias[0] && accelBias[2] > accelBias[1])
-    accelBias[2] = -4096 + accelBias[2];
-
-  extern uint8_t global_motionThreshold; // (mg)  motionThreshold
-  extern uint8_t global_lpSampleRate;    // Freq (Hz)
-
-  setLpMotionInterruptMode(1, global_motionThreshold, global_lpSampleRate);
 
   return 0;
 }
 
-int Sensor::run_self_test() {
-  int result;
-  long gyro_cal[3], accel_cal[3];
-  unsigned char i = 0;
+int Imu::reset_fifo(void) { return mpu9250.mpu_reset_fifo(); }
 
-  result = dmp.mpu_run_self_test(gyro_cal, accel_cal);
-  if (result == 0x7) {
-    /* Test passed. We can trust the gyro data here, so let's push it down
-     * to the DMP.
-     */
-    for (i = 0; i < 3; i++) {
-      gyro_cal[i] = (long)(gyro_cal[i] * 32.8f); // convert to +-1000dps
-      accel_cal[i] *= 4096.f;                    // convert to +-8G
-      accel_cal[i] = accel_cal[i] >> 16;
-      gyro_cal[i] = (long)(gyro_cal[i] >> 16);
+short Imu::is_wake_on_motion(void) {
+  short status;
+  mpu9250.mpu_get_int_status(&status);
+  return (MPU_INT_STATUS_MOT & status);
+}
+
+float Imu::calcAccel(int axis) { return (float)axis / (float)_accel_sens; }
+
+int Imu::lp_motion_interrupt(unsigned char enable) {
+    unsigned short freq = this->lp_freq;
+    
+    if (!enable){
+        //this will disable the LP mode
+        freq = 0; 
     }
-    dmp.mpu_set_gyro_bias_reg(gyro_cal);
-    dmp.mpu_set_accel_bias_6500_reg(accel_cal);
-    return 0;
-  }
-  return -1;
+    
+    return mpu9250.mpu_lp_motion_interrupt(this->lp_threshold, 0, freq);
 }
 
-int Sensor::getMotionInterrupt() {
-  short status[1];
-  dmp.mpu_get_int_status(status);
-  // printf("int status = 0x%4x, WOM = %i", status[0], status[0] &
-  // MPU_INT_STATUS_MOT);
+int Imu::run_calibration() {
+  short accel[3], accel_bias[3];
+  int ret;
+  unsigned char sensors, fifo_count = 0;
+  long accel_sum[3] = {0};
+  short sample_count = 0;
 
-  return (status[0] & MPU_INT_STATUS_MOT);
-}
-
-void Sensor::setLpMotionInterruptMode(bool en, unsigned short thresh,
-                                      unsigned char lpa_freq) {
-  if (en) {
-    dmp.mpu_lp_motion_interrupt(thresh, 0, lpa_freq);
-  } else {
-    dmp.mpu_lp_motion_interrupt(0, 0, 0);
-  }
-}
-
-/******		Data Getters	**************/
-
-float Sensor::getPitch() { return (ypr[1] - yprBias[1]) * RAD2DEG; }
-float Sensor::getRoll() { return (ypr[2] - yprBias[2]) * RAD2DEG; }
-float Sensor::getYaw() {
-  ypr[0] = wrap_180(ypr[0]);
-  return ypr[0] * RAD2DEG;
-}
-
-void Sensor::getGyro(short *data) {
-  for (int ii = 0; ii < 3; ii++)
-    data[ii] = gyro[ii] - gyroBias[ii];
-}
-void Sensor::getCompass(short *data) {
-  for (int ii = 0; ii < 3; ii++)
-    data[ii] = compass[ii];
-}
-void Sensor::getAccel(short *data) {
-  for (int ii = 0; ii < 3; ii++)
-    data[ii] = accel[ii] - accelBias[ii];
-}
-
-/*********************************************/
-
-int Sensor::setFSR(unsigned char accel_fsr, unsigned short gyro_fsr) {
-  if (dmp.mpu_set_gyro_fsr(gyro_fsr))
+  if (mpu9250.mpu_reset_fifo())
     return -1;
-  if (dmp.mpu_set_accel_fsr(accel_fsr))
-    return -1;
+
+  ThisThread::sleep_for(1000); // wait for 1s ~ 512B / (2B x 3Axis x 60Hz)
+
+  while (fifo_count) {
+    ret = mpu9250.mpu_read_fifo(NULL, accel, NULL, &sensors, &fifo_count);
+    if (!ret && sensors == INV_XYZ_ACCEL) {
+      accel_sum[0] += accel[0];
+      accel_sum[1] += accel[1];
+      accel_sum[2] += accel[2];
+      sample_count++;
+    }
+  }
+
+  for (int i = 0; i < 3; i++)
+    accel_bias[i] = accel_sum[i] / sample_count;
+
+  // 1G Due to gravity
+  if (accel_bias[0] > accel_bias[1] && accel_bias[0] > accel_bias[2])
+    accel_bias[0] = -16384 + accel_bias[0];
+  else if (accel_bias[1] > accel_bias[0] && accel_bias[1] > accel_bias[2])
+    accel_bias[1] = -16384 + accel_bias[1];
+  else if (accel_bias[2] > accel_bias[0] && accel_bias[2] > accel_bias[1])
+    accel_bias[2] = -16384 + accel_bias[2];
 
   return 0;
 }

@@ -19,11 +19,11 @@
  */
 
 #include "inv_mpu.h"
+#include "mpu9250_constants.h"
 
 #define get_ms(...)
 #define min(a, b) ((a < b) ? a : b)
 
-#define MPU9250
 #if !defined MPU6050 && !defined MPU9150 && !defined MPU6500 && !defined MPU9250
 #error Which gyro are you using? Define MPUxxxx in your compiler options.
 #endif
@@ -64,13 +64,6 @@
 #define AK89xx_SECONDARY
 #else
 /* #warning "No compass = less profit for Invensense. Lame." */
-#endif
-
-/*
-    Disable compass
- */
-#if defined(AK89xx_SECONDARY)
-#undef AK89xx_SECONDARY
 #endif
 
 /* Hardware registers needed by driver. */
@@ -528,6 +521,41 @@ static struct gyro_state_s st = {.reg = &reg, .hw = &hw, .test = &test};
 #define MAX_COMPASS_SAMPLE_RATE (100)
 #endif
 
+/** Read multiple bytes from an 8-bit device register.
+ * @param devAddr I2C slave device address
+ * @param regAddr First register regAddr to read from
+ * @param length Number of bytes to read
+ * @param data Buffer to store read data in
+ * @return Number of bytes read (-1 indicates failure)
+ */
+
+signed char InvMpu::readBytes(unsigned char devAddr, unsigned char regAddr,
+                              unsigned char length, unsigned char *data) {
+  char command[1];
+  command[0] = regAddr;
+  i2c.write(devAddr << 1, command, 1, true);
+  i2c.read(devAddr << 1, (char *)data, length);
+  return 0;
+}
+
+/** write  multiple bytes to an 8-bit device register.
+ * @param devAddr I2C slave device address
+ * @param regAddr First register regAddr to write to
+ * @param length Number of bytes to write
+ * @param data Buffer to write  data from
+ * @return Number of bytes read (-1 indicates failure)
+ */
+int InvMpu::writeBytes(unsigned char devAddr, unsigned char regAddr,
+                       unsigned char length, unsigned char *data) {
+  int result = length;
+  i2c.write(devAddr << 1, (char *)&regAddr, 1, true);
+  for (int i = 0; i < length; i++) {
+    result -= i2c.write(data[i]);
+  }
+  i2c.stop();
+  return result;
+}
+
 /**
  *  @brief      Enable/disable data ready interrupt.
  *  If the DMP is on, the DMP interrupt is enabled. Otherwise, the data ready
@@ -732,7 +760,7 @@ int InvMpu::mpu_init(void) {
  *                          accel mode.
  *  @return     0 if successful.
  */
-int InvMpu::mpu_lp_accel_mode(unsigned char rate) {
+int InvMpu::mpu_lp_accel_mode(unsigned short rate) {
   unsigned char tmp[2];
 
   if (rate > 40)
@@ -1887,7 +1915,6 @@ int InvMpu::get_accel_prod_shift(float *st_shift) {
   return 0;
 }
 
-// static int accel_self_test(long *bias_regular, long *bias_st)
 int InvMpu::accel_self_test(long *bias_regular, long *bias_st) {
   int jj, result = 0;
   float st_shift[3], st_shift_cust, st_shift_var;
@@ -2152,7 +2179,7 @@ static const unsigned short mpu_6500_st_tb[256] = {
     25835, 26093, 26354, 26618, 26884, 27153, 27424, 27699, 27976, 28255, 28538,
     28823, 29112, 29403, 29697, 29994, 30294, 30597, 30903, 31212, 31524, 31839,
     32157, 32479, 32804, 33132};
-static int accel_6500_self_test(long *bias_regular, long *bias_st, int debug) {
+int InvMpu::accel_6500_self_test(long *bias_regular, long *bias_st, int debug) {
   int i, result = 0, otp_value_zero = 0;
   float accel_st_al_min, accel_st_al_max;
   float st_shift_cust[3], st_shift_ratio[3], ct_shift_prod[3], accel_offset_max;
@@ -2232,7 +2259,7 @@ static int accel_6500_self_test(long *bias_regular, long *bias_st, int debug) {
       logDebug("Accel:CRITERIA C: bias less than %7.4f\n",
                accel_offset_max / 1.f);
     for (i = 0; i < 3; i++) {
-      if (fabs(bias_regular[i]) > accel_offset_max) {
+      if (abs(bias_regular[i]) > accel_offset_max) {
         if (debug)
           logDebug("FAILED: Accel axis:%d = %d > 500mg\n", i, bias_regular[i]);
         result |= 1 << i; // Error condition
@@ -2243,7 +2270,7 @@ static int accel_6500_self_test(long *bias_regular, long *bias_st, int debug) {
   return result;
 }
 
-static int gyro_6500_self_test(long *bias_regular, long *bias_st, int debug) {
+int InvMpu::gyro_6500_self_test(long *bias_regular, long *bias_st, int debug) {
   int i, result = 0, otp_value_zero = 0;
   float gyro_st_al_max;
   float st_shift_cust[3], st_shift_ratio[3], ct_shift_prod[3], gyro_offset_max;
@@ -2326,7 +2353,7 @@ static int gyro_6500_self_test(long *bias_regular, long *bias_st, int debug) {
       logDebug("Gyro:CRITERIA C: bias less than %7.4f\n",
                gyro_offset_max / 1.f);
     for (i = 0; i < 3; i++) {
-      if (fabs(bias_regular[i]) > gyro_offset_max) {
+      if (abs(bias_regular[i]) > gyro_offset_max) {
         if (debug)
           logDebug("FAILED: Gyro axis:%d = %d > 20dps\n", i, bias_regular[i]);
         result |= 1 << i; // Error condition
@@ -2336,9 +2363,7 @@ static int gyro_6500_self_test(long *bias_regular, long *bias_st, int debug) {
   return result;
 }
 
-// static
-static int get_st_6500_biases(long *gyro, long *accel, unsigned char hw_test,
-                              int debug) {
+int InvMpu::get_st_6500_biases(long *gyro, long *accel, unsigned char hw_test, int debug) {
   unsigned char data[HWST_MAX_PACKET_LENGTH];
   unsigned char packet_count, ii;
   unsigned short fifo_count;
@@ -2869,7 +2894,7 @@ int InvMpu::setup_compass(void) {
 
   if (akm_addr > 0x0F) {
     /* TODO: Handle this case in all compass-related functions. */
-    LogDebug("Compass not found.\n");
+    logDebug("Compass not found.\n");
     return -1;
   }
 
@@ -3061,7 +3086,7 @@ int InvMpu::mpu_get_compass_fsr(unsigned short *fsr) {
  *  @return     0 if successful.
  */
 int InvMpu::mpu_lp_motion_interrupt(unsigned short thresh, unsigned char time,
-                                    unsigned char lpa_freq) {
+                                    unsigned short lpa_freq) {
 
 #if defined MPU6500
   unsigned char data[3];
@@ -3203,41 +3228,6 @@ lp_int_restore:
 
   st.chip_cfg.int_motion_only = 0;
   return 0;
-}
-
-/** Read multiple bytes from an 8-bit device register.
- * @param devAddr I2C slave device address
- * @param regAddr First register regAddr to read from
- * @param length Number of bytes to read
- * @param data Buffer to store read data in
- * @return Number of bytes read (-1 indicates failure)
- */
-
-signed char InvMpu::readBytes(unsigned char devAddr, unsigned char regAddr,
-                              unsigned char length, unsigned char *data) {
-  char command[1];
-  command[0] = regAddr;
-  i2c.write(devAddr << 1, command, 1, true);
-  i2c.read(devAddr << 1, (char *)data, length);
-  return 0;
-}
-
-/** write  multiple bytes to an 8-bit device register.
- * @param devAddr I2C slave device address
- * @param regAddr First register regAddr to write to
- * @param length Number of bytes to write
- * @param data Buffer to write  data from
- * @return Number of bytes read (-1 indicates failure)
- */
-int InvMpu::writeBytes(unsigned char devAddr, unsigned char regAddr,
-                       unsigned char length, unsigned char *data) {
-  int result = length;
-  i2c.write(devAddr << 1, (char *)&regAddr, 1, true);
-  for (int i = 0; i < length; i++) {
-    result -= i2c.write(data[i]);
-  }
-  i2c.stop();
-  return result;
 }
 
 /**

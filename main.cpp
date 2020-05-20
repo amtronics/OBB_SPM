@@ -19,9 +19,7 @@
 #include "configure.h"
 #include "dot_util.h"
 
-
 mDot *dot = NULL;
-Serial pc(USBTX, USBRX, 9600);
 
 // main() runs in its own thread in the OS
 int main() {

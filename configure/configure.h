@@ -18,5 +18,7 @@
 #define CONFIGURE_H
 
 void configure_initialise();
+int getline(char *prompt, char *buff, int size);
+void configure_begin();
 
 #endif // CONFIGURE_H

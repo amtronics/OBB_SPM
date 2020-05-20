@@ -20,6 +20,11 @@
 #include "mDot.h"
 #include "mbed.h"
 
+struct active_period_t {
+  unsigned long start_time;
+  unsigned long end_time;
+};
+
 const unsigned short LP_ACCEL_THR = 500;      // 500mG = 0.5G
 const unsigned short LP_ACCEL_FRQ = 10;       // 10 Hz
 const unsigned short ACCEL_LPF = 42;          // LowPassFilter = 42Hz

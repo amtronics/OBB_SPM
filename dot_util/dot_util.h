@@ -29,6 +29,7 @@
 #include "MTSText.h"
 
 extern mDot* dot;
+Serial pc(USBTX, USBRX, 9600);
 
 
 void lora_initialise();

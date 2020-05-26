@@ -1,0 +1,85 @@
+/*
+ * Created Date: Wednesday, May 20th 2020, 1:13:06 pm
+ * Author: Amin Gholamzadeh
+ * -----
+ * Last Modified:
+ * Modified By:
+ * -----
+ * Copyright (c) 2020 Omnicom Balfour Beatty
+ *
+ * Balfour Beatty 2020 - All rights reserved
+ * -----
+ * HISTORY:
+ * Date      	By	Comments
+ * ----------	---
+ * ----------------------------------------------------------
+ */
+#ifndef CONFIG_FILE_H
+#define CONFIG_FILE_H
+
+#include "mbed.h"
+
+struct active_period_t {
+  uint16_t start_time;
+  uint16_t end_time;
+};
+
+class ConfigFile {
+private:
+  typedef union {
+    uint8_t _byteArray[32];
+
+    struct {
+      uint16_t _first_word; // used for reading
+
+      active_period_t active_periods[4];
+
+      uint16_t accel_lp_threshold;
+      uint16_t accel_lp_frequency;
+      uint16_t accel_low_pass_filter;
+      uint16_t accel_sample_rate;
+      uint16_t accel_full_scale_range;
+
+      uint16_t tilt_measurement_period;
+
+      uint16_t _last_word; // used for reading
+    };
+  } flash_config_t;
+
+  char filename[32];
+  int16_t FIRST_LAST_WORD;
+  flash_config_t config_cache;
+  uint8_t _active_period_index;
+  int config_exist();
+
+public:
+  // This functions act on the flash file
+  ConfigFile();
+  int update_cache();
+  int update_flash();
+
+  // This functions act only on the cached copy
+  int set_active_period(uint16_t start, uint16_t end);
+  int get_active_period(uint8_t id, uint16_t *start, uint16_t *end);
+  int active_period_check(int *active_period_id, uint32_t *sleep_duration);
+
+  int set_accel_lp_threshold(uint16_t param);
+  int get_accel_lp_threshold(uint16_t *param);
+
+  int set_accel_lp_frequency(uint16_t param);
+  int get_accel_lp_frequency(uint16_t *param);
+
+  int set_accel_low_pass_filter(uint16_t param);
+  int get_accel_low_pass_filter(uint16_t *param);
+
+  int set_accel_sample_rate(uint16_t param);
+  int get_accel_sample_rate(uint16_t *param);
+
+  int set_accel_full_scale_range(uint16_t param);
+  int get_accel_full_scale_range(uint16_t *param);
+
+  int set_tilt_measurement_period(uint16_t param);
+  int get_tilt_measurement_period(uint16_t *param);
+};
+
+#endif // CONFIG_FILE_H

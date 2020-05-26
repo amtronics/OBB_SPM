@@ -148,6 +148,8 @@ public:
 
   // Signal Post Monitoring data types
   uint8_t addTilt(uint8_t channel, float value);
+  uint8_t addCounts(uint8_t channel, uint32_t value);
+  uint8_t addPeriod(uint8_t channel, uint32_t value);
 
 protected:
   bool isType(uint8_t type);

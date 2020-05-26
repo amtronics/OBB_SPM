@@ -16,28 +16,81 @@
  */
 
 #include "configure.h"
-#include "dot_util.h"
+#include "config_file.h"
+#include "main.h"
 
 #define CONFIGURATION_WAIT_TIME 5 // sec
 #define CONFIGURAITON_KEY "ZZZZ"
 
 void configure_begin() {
-  static char low_power_accel_threshold[10];
-  static char low_power_accel_frequency[10];
+  static char rx_param[10];  // 16bit is 5digits
+  static char rx_param2[10]; // 16bit is 5digits
+  static char rx_param3[10]; // 16bit is 5digits
 
   char prompt[128];
+  int ret = true;
 
-  strcpy(prompt, "Enter Low Power Accel. Vibration Threshold:");
-  getline(prompt, low_power_accel_threshold, sizeof(port_s));
-  atoi(low_power_accel_threshold);
+  do {
+    strcpy(prompt, "Enter Low Power Accel. Vibration Threshold:");
+    getline(prompt, rx_param, sizeof(rx_param));
+    ret = flash_config.set_accel_lp_threshold(atoi(rx_param));
+  } while (ret);
 
-  strcpy(prompt, "Enter Low Power Accel. Sampling Frequency:");
-  getline(prompt, low_power_accel_frequency, sizeof(port_s));
-  atoi(low_power_accel_frequency);
+  do {
+    strcpy(prompt, "Enter Low Power Accel. Sampling Frequency:");
+    getline(prompt, rx_param, sizeof(rx_param));
+    ret = flash_config.set_accel_lp_frequency(atoi(rx_param));
+  } while (ret);
 
-  //@TODO: Rest of them...
-  // implement sanity check
-  // atol for long
+  do {
+    strcpy(prompt, "Enter Low Pass Filter Cutoff frequency:");
+    getline(prompt, rx_param, sizeof(rx_param));
+    ret = flash_config.set_accel_low_pass_filter(atoi(rx_param));
+  } while (ret);
+
+  do {
+    strcpy(prompt, "Enter Accelerometer Sample Rate:");
+    getline(prompt, rx_param, sizeof(rx_param));
+    ret = flash_config.set_accel_sample_rate(atoi(rx_param));
+  } while (ret);
+
+  do {
+    strcpy(prompt, "Enter Tilt Measurement Period:");
+    getline(prompt, rx_param, sizeof(rx_param));
+    ret = flash_config.set_tilt_measurement_period(atoi(rx_param));
+  } while (ret);
+
+  for (int i = 0; i < 4; i++) {
+    do {
+      sprintf(prompt, "Enter Active period %d start time in minutes:", i + 1);
+      getline(prompt, rx_param, sizeof(rx_param));
+
+      sprintf(prompt, "Enter Active period %d stop time in minutes:", i + 1);
+      getline(prompt, rx_param2, sizeof(rx_param2));
+
+      ret = flash_config.set_active_period((atoi(rx_param)), (atoi(rx_param2)));
+    } while (ret);
+  }
+
+  do {
+    strcpy(prompt, "Enter time (Hour):");
+    getline(prompt, rx_param, 2);
+    strcpy(prompt, "Enter time (Minute):");
+    getline(prompt, rx_param2, 2);
+    strcpy(prompt, "Enter time (Second):");
+    getline(prompt, rx_param3, 2);
+
+    tm time = {.tm_sec = atoi(rx_param3),
+               .tm_min = atoi(rx_param2),
+               .tm_hour = atoi(rx_param)};
+
+    time_t secs = mktime(&time);
+    ret = ((time_t)-1) == secs;
+    set_time(secs);
+
+  } while (ret);
+
+  flash_config.update_flash();
 }
 
 void configure_check() {
@@ -66,6 +119,8 @@ void configure_check() {
 
   if (is_activated) {
     configure_begin();
+  } else {
+    flash_config.update_cache();
   }
 
   return;

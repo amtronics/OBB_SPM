@@ -26,13 +26,22 @@
  4             temp.       pitch value (0.1 degress)
  5             temp.       temperature (0.1 degrees celcius)
  6             AIn         battery volts (0.01 volts)
+ 7             DigIn       Active Period ID
+ 8             DigIn       Activation Counts
 */
 
-#define accel_mean 1
-#define accel_sd 2
-#define roll 3
-#define pitch 4
-#define temperature 5
-#define battery_voltage 6
+#define ACCEL_MEAN_CH 1
+#define ACCEL_SD_CH 2
+#define ROLL_CH 3
+#define PITCH_CH 4
+#define TEMPERATURE_CH 5
+#define BATT_VOLT_CH 6
+#define PERIOD_ID 7
+#define COUNTS 8
+
+#define STATIC_MSG_SIZE (2 + 2 + 2 + 2 + 1)
+#define DYNAMIC_MSG_SIZE (6 + 6 + 1 + 1)
+
+#define MAX_MSG_SIZE DYNAMIC_MSG_SIZE
 
 #endif // CH_MAPPING_H

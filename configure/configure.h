@@ -17,8 +17,9 @@
 #ifndef CONFIGURE_H
 #define CONFIGURE_H
 
-void configure_initialise();
+void configure_check();
 int getline(char *prompt, char *buff, int size);
 void configure_begin();
+int configure_set_time(char hour, char minute, char second);
 
 #endif // CONFIGURE_H

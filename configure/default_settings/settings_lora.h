@@ -28,5 +28,6 @@ const lora::NetworkType NET_TYPE = lora::PRIVATE_LORAWAN;
 const uint8_t JOIN_DELAY = 5;
 const uint8_t ACK_EN = 0;
 const bool ADR_EN = true;
+const bool DEEPSLEEP_EN = true;
 
 #endif

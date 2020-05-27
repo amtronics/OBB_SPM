@@ -272,9 +272,9 @@ void sleep_wake_rtc_only(uint32_t delay_s) {
   }
 }
 
-void sleep_wake_interrupt_only(bool deepsleep) {
+void sleep_wake_interrupt_only(void) {
 
-  if (deepsleep) {
+  if (DEEPSLEEP_EN) {
     // for mDot, XBEE_DIO7 pin is the only pin that can wake the processor from
     // deepsleep it is automatically configured when INTERRUPT or
     // RTC_ALARM_OR_INTERRUPT is the wakeup source and deepsleep is true in the
@@ -286,11 +286,11 @@ void sleep_wake_interrupt_only(bool deepsleep) {
     dot->setWakePin(XBEE_DIO7);
   }
 
-  logInfo("%ssleeping until interrupt on %s pin", deepsleep ? "deep" : "",
-          deepsleep ? "DIO7" : mDot::pinName2Str(dot->getWakePin()).c_str());
+  logInfo("%ssleeping until interrupt on %s pin", DEEPSLEEP_EN ? "deep" : "",
+          DEEPSLEEP_EN ? "DIO7" : mDot::pinName2Str(dot->getWakePin()).c_str());
 
   logInfo("application will %s after waking up",
-          deepsleep ? "execute from beginning" : "resume");
+          DEEPSLEEP_EN ? "execute from beginning" : "resume");
 
   // lowest current consumption in sleep mode can only be achieved by
   // configuring IOs as analog inputs with no pull resistors the library handles
@@ -303,7 +303,7 @@ void sleep_wake_interrupt_only(bool deepsleep) {
   //   * configure IOs to reduce current consumption
   //   * sleep
   //   * restore IO configuration
-  if (!deepsleep) {
+  if (!DEEPSLEEP_EN) {
     // save the GPIO state.
     sleep_save_io();
 
@@ -314,23 +314,17 @@ void sleep_wake_interrupt_only(bool deepsleep) {
   // go to sleep/deepsleep and wake on rising edge of configured wake pin (only
   // the WAKE pin in deepsleep) since we're not waking on the RTC alarm, the
   // interval is ignored
-  dot->sleep(0, mDot::INTERRUPT, deepsleep);
+  dot->sleep(0, mDot::INTERRUPT, DEEPSLEEP_EN);
 
-  if (!deepsleep) {
+  if (!DEEPSLEEP_EN) {
     // restore the GPIO state.
     sleep_restore_io();
   }
 }
 
-void sleep_wake_rtc_or_interrupt(bool deepsleep) {
-  // in some frequency bands we need to wait until another channel is available
-  // before transmitting again wait at least 10s between transmissions
-  uint32_t delay_s = dot->getNextTxMs() / 1000;
-  if (delay_s < 10) {
-    delay_s = 10;
-  }
+void sleep_wake_rtc_or_interrupt(uint32_t delay_s) {
 
-  if (deepsleep) {
+  if (DEEPSLEEP_EN) {
     // for mDot, XBEE_DIO7 pin is the only pin that can wake the processor from
     // deepsleep it is automatically configured when INTERRUPT or
     // RTC_ALARM_OR_INTERRUPT is the wakeup source and deepsleep is true in the
@@ -343,10 +337,10 @@ void sleep_wake_rtc_or_interrupt(bool deepsleep) {
   }
 
   logInfo("%ssleeping %lus or until interrupt on %s pin",
-          deepsleep ? "deep" : "", delay_s,
-          deepsleep ? "DIO7" : mDot::pinName2Str(dot->getWakePin()).c_str());
+          DEEPSLEEP_EN ? "deep" : "", delay_s,
+          DEEPSLEEP_EN ? "DIO7" : mDot::pinName2Str(dot->getWakePin()).c_str());
   logInfo("application will %s after waking up",
-          deepsleep ? "execute from beginning" : "resume");
+          DEEPSLEEP_EN ? "execute from beginning" : "resume");
 
   // lowest current consumption in sleep mode can only be achieved by
   // configuring IOs as analog inputs with no pull resistors the library handles
@@ -359,7 +353,7 @@ void sleep_wake_rtc_or_interrupt(bool deepsleep) {
   //   * configure IOs to reduce current consumption
   //   * sleep
   //   * restore IO configuration
-  if (!deepsleep) {
+  if (!DEEPSLEEP_EN) {
     // save the GPIO state.
     sleep_save_io();
 
@@ -370,9 +364,9 @@ void sleep_wake_rtc_or_interrupt(bool deepsleep) {
   // go to sleep/deepsleep and wake using the RTC alarm after delay_s seconds or
   // rising edge of configured wake pin (only the WAKE pin in deepsleep)
   // whichever comes first will wake the xDot
-  dot->sleep(delay_s, mDot::RTC_ALARM_OR_INTERRUPT, deepsleep);
+  dot->sleep(delay_s, mDot::RTC_ALARM_OR_INTERRUPT, DEEPSLEEP_EN);
 
-  if (!deepsleep) {
+  if (!DEEPSLEEP_EN) {
     // restore the GPIO state.
     sleep_restore_io();
   }

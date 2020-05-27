@@ -44,7 +44,11 @@ int main() {
     display_config();
   }
 
-  int join_success;
+  int join_success, period_check_success;
+  int process_payload_f = false;
+  int active_period_id;
+  uint32_t sleep_duration;
+
   while (true) {
 
     // join network if not joined
@@ -52,22 +56,35 @@ int main() {
       join_success = !join_network();
     }
 
-    if (join_success) {
-      // make payload and send
+    period_check_success =
+        !flash_config.active_period_check(&active_period_id, &sleep_duration);
+
+    if (period_check_success) {
+      if (join_success) {
+        if (active_period_id < 0) {
+          // inactive period
+          sleep_wake_rtc_only(sleep_duration);
+        } else {
+          // all is good, process Payload
+          process_payload_f = true;
+        }
+      } else {
+        // cannot join. Sleep till start of next period
+        sleep_wake_rtc_only(sleep_duration);
+      }
     } else {
-      // sleep
+      // dont know the time, just sleep for an hour
+      sleep_wake_rtc_only(3600);
     }
 
-    int active_period_id;
-    uint32_t sleep_duration;
+    if (!process_payload_f)
+      continue;
 
-    flash_config.active_period_check(&active_period_id, &sleep_duration);
+    // Process Payload here
+    // Send Payload here
 
-    // ONLY ONE of the three functions below should be uncommented depending on
-    // the desired wakeup method
-    // sleep_wake_rtc_only(deep_sleep);
-    // sleep_wake_interrupt_only(deep_sleep);
-    // sleep_wake_rtc_or_interrupt(true);
+    // active period
+    sleep_wake_rtc_or_interrupt(sleep_duration);
   }
 
   return 0;

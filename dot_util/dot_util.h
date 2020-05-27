@@ -25,7 +25,6 @@
 #include "main.h"
 #include "mbed.h"
 
-
 extern mDot *dot;
 
 void lora_initialise();
@@ -43,11 +42,11 @@ int join_network();
 
 void display_config();
 
-void sleep_wake_rtc_only(bool deepsleep);
+void sleep_wake_rtc_only(uint32_t delay_s);
 
-void sleep_wake_interrupt_only(bool deepsleep);
+void sleep_wake_interrupt_only(void);
 
-void sleep_wake_rtc_or_interrupt(bool deepsleep);
+void sleep_wake_rtc_or_interrupt(uint32_t delay_s);
 
 void sleep_save_io();
 

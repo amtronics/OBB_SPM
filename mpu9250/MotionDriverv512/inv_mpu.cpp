@@ -19,6 +19,7 @@
  */
 
 #include "inv_mpu.h"
+#include "main.h"
 #include "mpu9250_constants.h"
 
 #define get_ms(...)
@@ -64,6 +65,11 @@
 #define AK89xx_SECONDARY
 #else
 /* #warning "No compass = less profit for Invensense. Lame." */
+#endif
+
+//   Disable compass
+#if defined(AK89xx_SECONDARY)
+#undef AK89xx_SECONDARY
 #endif
 
 /* Hardware registers needed by driver. */
@@ -610,8 +616,8 @@ int InvMpu::getDeviceID() {
 
 bool InvMpu::testConnection() {
   char deviceId = getDeviceID();
-  // logDebug("Device ID: %d 0x%X",deviceId,deviceId);
-  return (deviceId == 0x71 || deviceId == 0x73);
+  logDebug("Device ID: %d 0x%X", deviceId, deviceId);
+  return !(deviceId == 0x71 || deviceId == 0x73);
 }
 /**
  *  @brief      Register dump for testing.
@@ -727,11 +733,10 @@ int InvMpu::mpu_init(void) {
     return -1;
   logDebug("mpu_configure_fifo");
 
-  //    if (int_param)
-  //        reg_int_cb(int_param);
-
 #ifdef AK89xx_SECONDARY
   setup_compass();
+  logDebug("mpu_set_compass_sample_rate");
+
   if (mpu_set_compass_sample_rate(10))
     return -1;
 #else
@@ -739,7 +744,6 @@ int InvMpu::mpu_init(void) {
   if (mpu_set_bypass(0))
     return -1;
 #endif
-  logDebug("mpu_set_compass_sample_rate");
 
   mpu_set_sensors(0);
   return 0;
@@ -2363,7 +2367,8 @@ int InvMpu::gyro_6500_self_test(long *bias_regular, long *bias_st, int debug) {
   return result;
 }
 
-int InvMpu::get_st_6500_biases(long *gyro, long *accel, unsigned char hw_test, int debug) {
+int InvMpu::get_st_6500_biases(long *gyro, long *accel, unsigned char hw_test,
+                               int debug) {
   unsigned char data[HWST_MAX_PACKET_LENGTH];
   unsigned char packet_count, ii;
   unsigned short fifo_count;

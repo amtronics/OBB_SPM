@@ -19,7 +19,8 @@
 #include "main.h"
 #include "settings_mpu9250.h"
 
-const int ONE_HOUR = 60; // in minutes
+const int HOUR_IN_MIN = 60; // in minutes
+const int MIN_IN_SEC = 60;  // in seconds
 
 ConfigFile::ConfigFile() {
   strcpy(filename, "system.conf");
@@ -35,8 +36,8 @@ ConfigFile::ConfigFile() {
   config_cache._last_word = this->FIRST_LAST_WORD;
 
   for (int i = 0; i < 4; i++) {
-    config_cache.active_periods[i].start_time = i * 6 * ONE_HOUR;
-    config_cache.active_periods[i].end_time = (i * 6 + 1) * ONE_HOUR;
+    config_cache.active_periods[i].start_time = i * 6 * HOUR_IN_MIN;
+    config_cache.active_periods[i].end_time = (i * 6 + 1) * HOUR_IN_MIN;
   }
 
   config_cache.accel_lp_threshold = LP_ACCEL_THR;
@@ -44,6 +45,10 @@ ConfigFile::ConfigFile() {
   config_cache.accel_low_pass_filter = ACCEL_LPF;
   config_cache.accel_sample_rate = ACCEL_SAMPLE_RATE;
   config_cache.tilt_measurement_period = MEASUREMENT_PERIOD;
+
+  // tm time = {.tm_sec = 0, .tm_min = 0, .tm_hour = 0};
+  // time_t secs = mktime(&time);
+  // set_time(secs);
 }
 
 /* Returns true if the config file exists on the flash */
@@ -62,20 +67,35 @@ int ConfigFile::config_exist() {
 
 int ConfigFile::update_cache() {
   int ret;
-  if (config_exist()) {
-    if (!dot->readUserFile(this->filename, config_cache._byteArray,
-                           sizeof(config_cache._byteArray)))
 
-      return -1;
-  }
+  logInfo("using existing settings");
+
+  if (!config_exist())
+    return -1;
+
+  if (!dot->readUserFile(this->filename, config_cache._byteArray,
+                         sizeof(config_cache._byteArray)))
+    return -1;
 
   if (config_cache._first_word != config_cache._last_word) {
     dot->deleteUserFile(this->filename);
     return -1;
   }
 
-  else
-    return 0;
+  logInfo("read settings in flash successfully");
+  return 0;
+}
+
+int ConfigFile::delete_all_user_files() {
+  std::vector<mDot::mdot_file> files = dot->listUserFiles();
+  bool ret = true;
+
+  while (!files.empty()) {
+    ret &= dot->deleteUserFile(files.back().name);
+    files.pop_back();
+  }
+
+  return ret;
 }
 
 int ConfigFile::update_flash() {
@@ -104,13 +124,13 @@ int ConfigFile::set_active_period(uint16_t start, uint16_t end) {
     _active_period_index = 0;
 
   // end should be within acceptable 6hr period
-  if (end >= (_active_period_index + 1) * 6 * ONE_HOUR ||
-      end < _active_period_index * 6 * ONE_HOUR)
+  if (end >= (_active_period_index + 1) * 6 * HOUR_IN_MIN ||
+      end < _active_period_index * 6 * HOUR_IN_MIN)
     return -1;
 
   // start should be within acceptable 6hr period
-  if (start >= (_active_period_index + 1) * 6 * ONE_HOUR ||
-      start < _active_period_index * 6 * ONE_HOUR)
+  if (start >= (_active_period_index + 1) * 6 * HOUR_IN_MIN ||
+      start < _active_period_index * 6 * HOUR_IN_MIN)
     return -2;
 
   // should be more than 0 minutes
@@ -118,7 +138,7 @@ int ConfigFile::set_active_period(uint16_t start, uint16_t end) {
     return -3;
 
   // max two hours
-  if (end > start + 2 * ONE_HOUR)
+  if (end > start + 2 * HOUR_IN_MIN)
     return -4;
 
   config_cache.active_periods[_active_period_index] = {.start_time = start,
@@ -139,10 +159,16 @@ int ConfigFile::get_active_period(uint8_t id, uint16_t *start, uint16_t *end) {
   return 0;
 }
 
-/*  output: sleep duration in seconds
- output: active_period_id; -1 if in inactive time */
+/**
+ *  @brief      gets information about current period
+ *  @param[out] active_period_id    0-3: active/  -1:inactive period
+ *  @param[out] sleep_duration      sleep duration in seconds
+ *  @param[out] period_flag         activce perido flag
+ *  @return     0 if successful.
+ */
 int ConfigFile::active_period_check(int *active_period_id,
-                                    uint32_t *sleep_duration) {
+                                    uint32_t *sleep_duration,
+                                    active_period_f *period_flag) {
 
   time_t epoch_seconds = time(NULL);
 
@@ -150,7 +176,7 @@ int ConfigFile::active_period_check(int *active_period_id,
     return -1;
 
   tm *now_time = localtime(&epoch_seconds);
-  uint16_t now_minutes = now_time->tm_hour * ONE_HOUR + now_time->tm_min;
+  uint16_t now_minutes = now_time->tm_hour * HOUR_IN_MIN + now_time->tm_min;
 
   /*
    * 0hr      6hr       12hr       18hr        24hr
@@ -164,46 +190,68 @@ int ConfigFile::active_period_check(int *active_period_id,
   // The only segment we're not testing is Segment 8
   // int segment_number = 8;
 
+  /*  Sleep till next period start_time -> wake from RTC, Tilt meas.
+      Sleep till this period end_time   -> wake from interrupt,  accel meas.
+      Sleep till this period end_time   -> wake from RTC, send accel meas.
+   */
   for (int i = 0; i < 4; i++) {
     if (now_minutes < config_cache.active_periods[i].start_time) {
-      // segment_number = 2 * i;
-      *sleep_duration = config_cache.active_periods[i].start_time - now_minutes;
+      // printf("segment_number = %d", 2 * i);
+      *sleep_duration =
+          config_cache.active_periods[i].start_time - now_minutes + 1;
       *active_period_id = -1; // inactive period
 
       break;
     } else if (now_minutes >= config_cache.active_periods[i].start_time &&
                now_minutes <= config_cache.active_periods[i].end_time) {
-      // segment_number = 2 * i + 1;
-      *sleep_duration = config_cache.active_periods[i].start_time - now_minutes;
-      *active_period_id = i;
-      break;
+      // printf("segment_number = %d", 2 * i + 1);
+
+      // 2min check for start/end of an active period
+      if (now_minutes <= config_cache.active_periods[i].start_time + 2) {
+        *period_flag = _period_start;
+      } else if (now_minutes >= config_cache.active_periods[i].end_time - 2) {
+        *period_flag = _period_end;
+      } else {
+        *period_flag = _period_mid;
+      }
     }
+
+    if (*period_flag == _period_end)
+      *sleep_duration =
+          config_cache.active_periods[i + 1].start_time - now_minutes + 1;
+    else
+      *sleep_duration =
+          config_cache.active_periods[i].end_time - now_minutes - 1;
+
+    *active_period_id = i; // ACTIVE PERIOD
+    break;
   }
 
   // segment 8
   if (now_minutes > config_cache.active_periods[3].end_time) {
-    *sleep_duration = config_cache.active_periods[0].start_time - now_minutes;
+    *sleep_duration =
+        config_cache.active_periods[0].start_time - now_minutes + 1;
     *active_period_id = -1; // inactive period
   }
 
-  *sleep_duration *= 60; // in seconds
+  *sleep_duration *= MIN_IN_SEC;
   return 0;
 }
 
-int ConfigFile::set_accel_lp_threshold(uint16_t param) {}
-int ConfigFile::get_accel_lp_threshold(uint16_t *param) {}
+int ConfigFile::set_accel_lp_threshold(uint16_t param) { return 0; }
+uint16_t ConfigFile::get_accel_lp_threshold() { return 0; }
 
-int ConfigFile::set_accel_lp_frequency(uint16_t param) {}
-int ConfigFile::get_accel_lp_frequency(uint16_t *param) {}
+int ConfigFile::set_accel_lp_frequency(uint16_t param) { return 0; }
+uint16_t ConfigFile::get_accel_lp_frequency() { return 0; }
 
-int ConfigFile::set_accel_low_pass_filter(uint16_t param) {}
-int ConfigFile::get_accel_low_pass_filter(uint16_t *param) {}
+int ConfigFile::set_accel_low_pass_filter(uint16_t param) { return 0; }
+uint16_t ConfigFile::get_accel_low_pass_filter() { return 0; }
 
-int ConfigFile::set_accel_sample_rate(uint16_t param) {}
-int ConfigFile::get_accel_sample_rate(uint16_t *param) {}
+int ConfigFile::set_accel_sample_rate(uint16_t param) { return 0; }
+uint16_t ConfigFile::get_accel_sample_rate() { return 0; }
 
-int ConfigFile::set_accel_full_scale_range(uint16_t param) {}
-int ConfigFile::get_accel_full_scale_range(uint16_t *param) {}
+int ConfigFile::set_accel_full_scale_range(uint16_t param) { return 0; }
+uint16_t ConfigFile::get_accel_full_scale_range() { return 0; }
 
-int ConfigFile::set_tilt_measurement_period(uint16_t param) {}
-int ConfigFile::get_tilt_measurement_period(uint16_t *param) {}
+int ConfigFile::set_tilt_measurement_period(uint16_t param) { return 0; }
+uint16_t ConfigFile::get_tilt_measurement_period() { return 0; }

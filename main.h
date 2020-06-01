@@ -18,14 +18,18 @@
 #define MAIN_H
 
 #include "CayenneLPP.h"
+#include "ChannelPlans.h"
+#include "MTSLog.h"
 #include "ch_mapping.h"
 #include "config_file.h"
 #include "mDot.h"
 #include "mbed.h"
+#include "mpu9250.h"
 
 extern Serial pc;
-extern ConfigFile flash_config;
+extern ConfigFile *flash_config;
 extern mDot *dot;
 extern CayenneLPP payload;
+extern Imu accel;
 
 #endif // MAIN_H

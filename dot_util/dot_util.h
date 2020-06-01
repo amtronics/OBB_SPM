@@ -18,14 +18,7 @@
 #ifndef __DOT_UTIL_H__
 #define __DOT_UTIL_H__
 
-#include "ChannelPlans.h"
-#include "MTSLog.h"
-#include "MTSText.h"
-#include "mDot.h"
 #include "main.h"
-#include "mbed.h"
-
-extern mDot *dot;
 
 void lora_initialise();
 

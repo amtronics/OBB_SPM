@@ -1,4 +1,5 @@
 #include "dot_util.h"
+#include "MTSText.h"
 #include "settings_lora.h"
 
 uint32_t portA[6];
@@ -15,7 +16,7 @@ void lora_initialise() {
   dot->resetNetworkSession();
 
   // make sure library logging is turned on
-  dot->setLogLevel(mts::MTSLog::NONE_LEVEL);
+  dot->setLogLevel(mts::MTSLog::DEBUG_LEVEL);
 
   // update configuration if necessary
   // in AUTO_OTA mode the session is automatically saved, so saveNetworkSession
@@ -28,7 +29,7 @@ void lora_initialise() {
   }
 
   // To preserve session over power-off or reset enable this flag
-  dot->setPreserveSession(true);
+  // dot->setPreserveSession(false);
 
   // network ID = crc64(network name)
   // network KEY = cmac(network passphrase)
@@ -217,8 +218,6 @@ int join_network() {
     logInfo("attempt %d to join network", ++j_attempts);
     ret = dot->joinNetwork();
     if (ret != mDot::MDOT_OK) {
-      logError("failed to join network %d:%s", ret,
-               mDot::getReturnCodeString(ret).c_str());
       // in some frequency bands we need to wait until another channel is
       // available before transmitting again
       uint32_t delay_s = (dot->getNextTxMs() / 1000) + 1;
@@ -239,10 +238,11 @@ int join_network() {
 }
 
 void sleep_wake_rtc_only(uint32_t delay_s) {
+  if (delay_s < 5) {
+    delay_s = 5;
+  }
 
   logInfo("%ssleeping %lus", DEEPSLEEP_EN ? "deep" : "", delay_s);
-  logInfo("application will %s after waking up",
-          DEEPSLEEP_EN ? "execute from beginning" : "resume");
 
   // lowest current consumption in sleep mode can only be achieved by
   // configuring IOs as analog inputs with no pull resistors the library handles
@@ -289,9 +289,6 @@ void sleep_wake_interrupt_only(void) {
   logInfo("%ssleeping until interrupt on %s pin", DEEPSLEEP_EN ? "deep" : "",
           DEEPSLEEP_EN ? "DIO7" : mDot::pinName2Str(dot->getWakePin()).c_str());
 
-  logInfo("application will %s after waking up",
-          DEEPSLEEP_EN ? "execute from beginning" : "resume");
-
   // lowest current consumption in sleep mode can only be achieved by
   // configuring IOs as analog inputs with no pull resistors the library handles
   // all internal IOs automatically, but the external IOs are the application's
@@ -323,7 +320,9 @@ void sleep_wake_interrupt_only(void) {
 }
 
 void sleep_wake_rtc_or_interrupt(uint32_t delay_s) {
-
+  if (delay_s < 5) {
+    delay_s = 5;
+  }
   if (DEEPSLEEP_EN) {
     // for mDot, XBEE_DIO7 pin is the only pin that can wake the processor from
     // deepsleep it is automatically configured when INTERRUPT or
@@ -339,8 +338,6 @@ void sleep_wake_rtc_or_interrupt(uint32_t delay_s) {
   logInfo("%ssleeping %lus or until interrupt on %s pin",
           DEEPSLEEP_EN ? "deep" : "", delay_s,
           DEEPSLEEP_EN ? "DIO7" : mDot::pinName2Str(dot->getWakePin()).c_str());
-  logInfo("application will %s after waking up",
-          DEEPSLEEP_EN ? "execute from beginning" : "resume");
 
   // lowest current consumption in sleep mode can only be achieved by
   // configuring IOs as analog inputs with no pull resistors the library handles

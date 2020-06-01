@@ -38,7 +38,7 @@ public:
   Imu(uint16_t threshold, uint16_t lp_frequency, uint16_t low_pass_filter,
       uint16_t sample_frequency, uint16_t accel_fullscale);
 
-  int begin();
+  void begin();
   int set_accel_fsr(unsigned char fsr);
   int set_accel_lpf(unsigned short lpf);
   int set_sample_rate(unsigned short rate);
@@ -51,6 +51,9 @@ public:
   int run_calibration();
   int lp_motion_interrupt(unsigned char enable);
   int sleep(unsigned char enable);
+
+  // API
+  
 };
 
 #endif // MPU9250_H

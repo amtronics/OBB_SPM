@@ -19,11 +19,6 @@
 
 #define MPU9250
 
-//   Disable compass
-#if defined(AK89xx_SECONDARY)
-#undef AK89xx_SECONDARY
-#endif
-
 #define INV_X_GYRO (0x40)
 #define INV_Y_GYRO (0x20)
 #define INV_Z_GYRO (0x10)

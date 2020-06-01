@@ -29,22 +29,29 @@ Imu::Imu(uint16_t threshold, uint16_t lp_frequency, uint16_t low_pass_filter,
   _FSR = accel_fullscale;
 }
 
-int Imu::begin() {
+void Imu::begin() {
   int ret = 0;
 
   ret = mpu9250.testConnection();
-  ret = mpu9250.mpu_init();
-  ret = mpu9250.mpu_set_accel_fsr(_FSR);
-  ret = mpu9250.mpu_set_sample_rate(_sample_rate);
-  ret = mpu9250.mpu_set_lpf(_LPF);
-  ret = mpu9250.mpu_configure_fifo(INV_XYZ_ACCEL);
-  ret = mpu9250.mpu_set_sensors(INV_XYZ_ACCEL);
+  MBED_ASSERT(!ret);
 
-  if (ret) {
-    return -1;
-  } else {
-    return 0;
-  }
+  ret = mpu9250.mpu_init();
+  MBED_ASSERT(!ret);
+
+  ret = mpu9250.mpu_set_sensors(INV_XYZ_ACCEL);
+  MBED_ASSERT(!ret);
+
+  ret = mpu9250.mpu_configure_fifo(INV_XYZ_ACCEL);
+  MBED_ASSERT(!ret);
+
+  ret = mpu9250.mpu_set_sample_rate(_sample_rate);
+  MBED_ASSERT(!ret);
+
+  ret = mpu9250.mpu_set_accel_fsr(_FSR);
+  MBED_ASSERT(!ret);
+
+  ret = mpu9250.mpu_set_lpf(_LPF);
+  MBED_ASSERT(!ret);
 }
 
 int Imu::sleep(unsigned char enable) {

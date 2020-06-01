@@ -19,69 +19,106 @@
 #include "RadioEvent.h"
 #include "configure.h"
 #include "dot_util.h"
+#include "settings_mpu9250.h"
+
+#define __DEBUG__
 
 mDot *dot = NULL;
 Serial pc(USBTX, USBRX, 115200);
-ConfigFile flash_config;
 CayenneLPP payload(MAX_MSG_SIZE);
+ConfigFile *flash_config = NULL;
 
 // main() runs in its own thread in the OS
 int main() {
-  // Custom event handler for automatically displaying RX data
-  RadioEvent events;
+  RadioEvent
+      events; // Custom event handler for automatically displaying RX data
+  lora::ChannelPlan_EU868 plan;
+  dot = mDot::getInstance(&plan);
+  MBED_ASSERT(dot);
+  dot->setEvents(&events); // attach the custom events handler
 
-  configure_check(); // Get new/ or load existing configuration
-  mts::MTSLog::setLogLevel(mts::MTSLog::NONE_LEVEL);
+  // const std::vector<uint8_t> id{0x00, 0x80, 0x00, 0x00, 0x00, 0x00, 0xC9,
+  // 0xA9};
+  // dot->setDeviceId(id);
+  // printf("device ID/EUI ------------ %s",
+  //       mts::Text::bin2hexString(dot->getDeviceId()).c_str());
 
-  lora::ChannelPlan *plan = new lora::ChannelPlan_EU868();
-  dot = mDot::getInstance(plan);
-
-  // attach the custom events handler
-  dot->setEvents(&events);
-
-  if (!dot->getStandbyFlag() && !dot->getPreserveSession()) {
+  if (!dot->getStandbyFlag()) {
     lora_initialise();
     display_config();
   }
 
-  int join_success, period_check_success;
+  flash_config = &ConfigFile::getInstance();
+  configure_check();
+
+  Imu accel(flash_config->get_accel_lp_threshold(),
+            flash_config->get_accel_lp_frequency(),
+            flash_config->get_accel_low_pass_filter(),
+            flash_config->get_accel_sample_rate(), ACCEL_FSR);
+
+  accel.begin();
+
+  int join_success, period_check_success = false;
   int process_payload_f = false;
   int active_period_id;
   uint32_t sleep_duration;
 
+  ConfigFile::active_period_f period_flag;
+
   while (true) {
 
+#ifndef __DEBUG__
     // join network if not joined
     if (!dot->getNetworkJoinStatus()) {
       join_success = !join_network();
     }
+#endif
 
-    period_check_success =
-        !flash_config.active_period_check(&active_period_id, &sleep_duration);
+    period_check_success = !flash_config->active_period_check(
+        &active_period_id, &sleep_duration, &period_flag);
 
-    if (period_check_success) {
-      if (join_success) {
-        if (active_period_id < 0) {
-          // inactive period
-          sleep_wake_rtc_only(sleep_duration);
-        } else {
-          // all is good, process Payload
-          process_payload_f = true;
-        }
-      } else {
-        // cannot join. Sleep till start of next period
-        sleep_wake_rtc_only(sleep_duration);
-      }
-    } else {
-      // dont know the time, just sleep for an hour
-      sleep_wake_rtc_only(3600);
+#ifndef __DEBUG__
+    // condition #1
+    if (!period_check_success) {
+      // cant figure out the time - sleep for 1hour and hope it's fixed
+      sleep_wake_rtc(3600);
+      continue;
     }
 
-    if (!process_payload_f)
+    // Condition #2
+    if ((!join_success && period_flag == ConfigFile::_period_end) ||
+        active_period_id < 0) {
+      // couldnt join or not in active period
+      // sleep till middle of this period
+      sleep_wake_rtc(sleep_duration);
       continue;
+    }
 
-    // Process Payload here
-    // Send Payload here
+    // Condition #3
+    if (!join_success && active_period_id >= 0 &&
+        period_flag != ConfigFile::_period_end) {
+          accel.
+    }
+
+  
+#endif
+
+    if (accel.is_wake_on_motion()) {
+      // wake on motion interrupt
+      // capture
+    } else {
+      // woke up from RTC
+    }
+
+#ifdef __DEBUG__
+    while (true) {
+      accel.update_accel();
+      float ax = accel.calcAccel(accel.ax);
+      float ay = accel.calcAccel(accel.ay);
+      float az = accel.calcAccel(accel.az);
+      logInfo("ax=%f, ay=%f, az=%f");
+    }
+#endif
 
     // active period
     sleep_wake_rtc_or_interrupt(sleep_duration);

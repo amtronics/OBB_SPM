@@ -56,7 +56,7 @@ void Imu::begin() {
 
 int Imu::sleep(unsigned char enable) {
   unsigned char sensors = INV_XYZ_ACCEL;
-  if (!enable) {
+  if (enable) {
     sensors = 0; // driver will put the imu to sleep if no sensor is detected
   }
 

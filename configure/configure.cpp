@@ -128,6 +128,7 @@ void configure_check() {
 
   if (is_activated) {
     configure_begin();
+    dot->resetCpu();
   }
 
   return;

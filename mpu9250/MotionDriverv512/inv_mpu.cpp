@@ -616,7 +616,7 @@ int InvMpu::getDeviceID() {
 
 bool InvMpu::testConnection() {
   char deviceId = getDeviceID();
-  logDebug("Device ID: %d 0x%X", deviceId, deviceId);
+  logDebug("MPU Device ID: 0x%X", deviceId);
   return !(deviceId == 0x71 || deviceId == 0x73);
 }
 /**

@@ -70,7 +70,12 @@ public:
   ConfigFile(ConfigFile const &) = delete;
   void operator=(ConfigFile const &) = delete;
 
-  enum active_period_f { _period_mid = 0, _period_start = 1, _period_end = 2 };
+  enum active_period_f {
+    _inactive = -1,
+    _period_mid = 0,
+    _period_start = 1,
+    _period_end = 2
+  };
 
   // This functions act on the flash file
   int update_cache();

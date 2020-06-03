@@ -29,7 +29,7 @@ void lora_initialise() {
   }
 
   // To preserve session over power-off or reset enable this flag
-  // dot->setPreserveSession(false);
+  dot->setPreserveSession(false);
 
   // network ID = crc64(network name)
   // network KEY = cmac(network passphrase)
@@ -537,10 +537,10 @@ void sleep_restore_io() {
   GPIOH->AFR[1] = portH[5];
 }
 
-int send_data(std::vector<uint8_t> data) {
+int send_data(uint8_t *data, uint8_t size) {
   int32_t ret;
-
-  ret = dot->send(data);
+  std::vector<uint8_t> data_vector(data, data + size);
+  ret = dot->send(data_vector);
   if (ret != mDot::MDOT_OK) {
     logError("failed to send data to %s [%d][%s]",
              dot->getJoinMode() == mDot::PEER_TO_PEER ? "peer" : "gateway", ret,

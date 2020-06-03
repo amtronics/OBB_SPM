@@ -234,24 +234,76 @@ int ConfigFile::active_period_check(int *active_period_id,
     *active_period_id = -1; // inactive period
   }
 
+  if (*active_period_id == -1)
+    *period_flag = _inactive;
+
   *sleep_duration *= MIN_IN_SEC;
   return 0;
 }
 
-int ConfigFile::set_accel_lp_threshold(uint16_t param) { return 0; }
-uint16_t ConfigFile::get_accel_lp_threshold() { return 0; }
+int ConfigFile::set_accel_lp_threshold(uint16_t param) {
+  if (param < 4 || param > 1020)
+    return -1;
 
-int ConfigFile::set_accel_lp_frequency(uint16_t param) { return 0; }
-uint16_t ConfigFile::get_accel_lp_frequency() { return 0; }
+  config_cache.accel_lp_threshold = param;
+  return 0;
+}
 
-int ConfigFile::set_accel_low_pass_filter(uint16_t param) { return 0; }
-uint16_t ConfigFile::get_accel_low_pass_filter() { return 0; }
+uint16_t ConfigFile::get_accel_lp_threshold() {
+  return config_cache.accel_lp_threshold;
+}
 
-int ConfigFile::set_accel_sample_rate(uint16_t param) { return 0; }
-uint16_t ConfigFile::get_accel_sample_rate() { return 0; }
+int ConfigFile::set_accel_lp_frequency(uint16_t param) {
+  if (param < 1 || param > 640)
+    return -1;
+  config_cache.accel_lp_frequency = param;
+  return 0;
+}
 
-int ConfigFile::set_accel_full_scale_range(uint16_t param) { return 0; }
-uint16_t ConfigFile::get_accel_full_scale_range() { return 0; }
+uint16_t ConfigFile::get_accel_lp_frequency() {
+  return config_cache.accel_lp_frequency;
+}
 
-int ConfigFile::set_tilt_measurement_period(uint16_t param) { return 0; }
-uint16_t ConfigFile::get_tilt_measurement_period() { return 0; }
+int ConfigFile::set_accel_low_pass_filter(uint16_t param) {
+  if (param < 5 || param > 188)
+    return -1;
+  config_cache.accel_low_pass_filter = param;
+  return 0;
+}
+
+uint16_t ConfigFile::get_accel_low_pass_filter() {
+  return config_cache.accel_low_pass_filter;
+}
+
+int ConfigFile::set_accel_sample_rate(uint16_t param) {
+  if (param < 4 || param > 1000)
+    return -1;
+  config_cache.accel_sample_rate = param;
+  return 0;
+}
+
+uint16_t ConfigFile::get_accel_sample_rate() {
+  return config_cache.accel_sample_rate;
+}
+
+int ConfigFile::set_accel_full_scale_range(uint16_t param) {
+  if (param < 2 || param > 16)
+    return -1;
+  config_cache.accel_full_scale_range = param;
+  return 0;
+}
+
+uint16_t ConfigFile::get_accel_full_scale_range() {
+  return config_cache.accel_full_scale_range;
+}
+
+int ConfigFile::set_tilt_measurement_period(uint16_t param) {
+  if (param < 1 || param > 10)
+    return -1;
+  config_cache.tilt_measurement_period = param;
+  return 0;
+}
+
+uint16_t ConfigFile::get_tilt_measurement_period() {
+  return config_cache.tilt_measurement_period;
+}

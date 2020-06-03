@@ -47,6 +47,6 @@ void sleep_configure_io();
 
 void sleep_restore_io();
 
-int send_data(std::vector<uint8_t> data);
+int send_data(uint8_t *data, uint8_t size);
 
 #endif

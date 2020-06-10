@@ -22,14 +22,19 @@
 Imu::Imu(uint16_t threshold, uint16_t lp_frequency, uint16_t low_pass_filter,
          uint16_t sample_frequency, uint16_t accel_fullscale) {
 
+  logInfo("Imu called with thr=%d, lp_frq=%d, lpf=%d, frq=%d, fs=%d", threshold,
+          lp_frequency, low_pass_filter, sample_frequency, accel_fullscale);
+
   _LP_threshold = threshold;
   _LP_frequency = lp_frequency;
   _LPF = low_pass_filter;
   _sample_rate = sample_frequency;
   _FSR = accel_fullscale;
+
+  BUFF_FILL_TIME = FIFO_BUFFER_SIZE / (3 * 2 * sample_frequency);
 }
 
-void Imu::begin() {
+void Imu::setup() {
   int ret = 0;
 
   ret = mpu9250.testConnection();
@@ -64,13 +69,11 @@ int Imu::sleep(unsigned char enable) {
 }
 
 int Imu::set_accel_fsr(unsigned char fsr) {
-  unsigned short temp;
   int ret;
   ret = mpu9250.mpu_set_accel_fsr(fsr);
   if (ret)
     return -1;
 
-  _accel_sens = mpu9250.mpu_get_accel_sens(&temp);
   return 0;
 }
 
@@ -78,6 +81,49 @@ int Imu::set_accel_lpf(unsigned short lpf) { return mpu9250.mpu_set_lpf(lpf); }
 
 int Imu::set_sample_rate(unsigned short rate) {
   return mpu9250.mpu_set_sample_rate(rate);
+}
+
+void Imu::start_measurement(void) {
+  int sample_count, stationery_sample_count = 0;
+  unsigned char remaining = 1;
+  int16_t dx, dy, dz;
+  // this->x_stat.reset();
+  // this->y_stat.reset();
+  // this->z_stat.reset();
+  this->reset_fifo();
+
+  while (true) {
+    while (remaining) {
+      update_fifo(&remaining);
+      dx = this->x_stat.update(this->ax_raw);
+      dy = this->y_stat.update(this->ay_raw);
+      dz = this->z_stat.update(this->az_raw);
+      sample_count++;
+
+      if (dx < this->_LP_threshold && dy < this->_LP_threshold &&
+          dz < this->_LP_threshold) {
+        stationery_sample_count++;
+      } else {
+        stationery_sample_count = 0;
+      }
+    }
+    if (stationery_sample_count > (this->_sample_rate / 2))
+      break;
+    ThisThread::sleep_for(1000); // wait for buffer to fill
+  }
+
+  x_stat.finalise(&ax_raw, NULL, NULL);
+  y_stat.finalise(&ay_raw, NULL, NULL);
+  z_stat.finalise(&az_raw, NULL, NULL);
+  logDebug("RAW: ax=%i, ay=%i, az=%i", ax_raw, ay_raw, az_raw);
+
+  unsigned short sensitivity;
+  mpu9250.mpu_get_accel_sens(&sensitivity);
+  ax = (float)ax_raw / sensitivity;
+  ay = (float)ay_raw / sensitivity;
+  az = (float)az_raw / sensitivity;
+
+  logDebug("sample count=%i, ax=%f, ay=%f, az=%f", sample_count, ax, ay, az);
 }
 
 int Imu::is_data_ready(void) {
@@ -91,9 +137,9 @@ int Imu::update_accel(void) {
   if (mpu9250.mpu_get_accel_reg(data, NULL))
     return -1;
 
-  ax = data[0];
-  ay = data[1];
-  az = data[2];
+  ax_raw = data[0];
+  ay_raw = data[1];
+  az_raw = data[2];
   return 0;
 }
 
@@ -101,13 +147,15 @@ int Imu::update_fifo(unsigned char *count) {
   short accel[3];
   unsigned char sensors;
 
-  if (mpu9250.mpu_read_fifo(NULL, accel, NULL, &sensors, count))
+  if (mpu9250.mpu_read_fifo(NULL, accel, NULL, &sensors, count)) {
+    count = 0;
     return -1;
+  }
 
   if (sensors & INV_XYZ_ACCEL) {
-    ax = accel[0];
-    ay = accel[1];
-    az = accel[2];
+    ax_raw = accel[0];
+    ay_raw = accel[1];
+    az_raw = accel[2];
   }
 
   return 0;
@@ -120,8 +168,6 @@ short Imu::is_wake_on_motion(void) {
   mpu9250.mpu_get_int_status(&status);
   return (MPU_INT_STATUS_MOT & status);
 }
-
-float Imu::calcAccel(int axis) { return (float)axis / (float)_accel_sens; }
 
 int Imu::lp_motion_interrupt(unsigned char enable) {
   unsigned short freq = this->_LP_frequency;

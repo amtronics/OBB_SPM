@@ -93,14 +93,22 @@
 #define INC_ZACCL_BIAS 0x74
 //	2	R/W	Calibration,	z-axis	accelerometer internal	bias
 
+volatile bool data_rdy_flag = false;
+volatile int sample_count = 0;
+
 TiltSensor::TiltSensor(uint16_t sample_duration)
     : spi(SPI_MOSI, SPI_MISO, SPI_SCK, SPI_NSS, use_gpio_ssel),
       vdd1(PA_13, PIN_INPUT, PullNone, 0), vdd2(PA_14, PIN_INPUT, PullNone, 0),
       data_ready(PB_3) {
 
+  logInfo("Tilt Sensor called with dur=%d", sample_duration);
+
   spi.format(16, 3);
   spi.frequency(1000000);
   _sample_duration = sample_duration;
+
+  data_ready.fall(callback(this, &TiltSensor::update_tilt_isr));
+  data_ready.disable_irq();
 }
 
 uint16_t TiltSensor::write(bool _rw, uint8_t reg_addr, uint8_t data) {
@@ -118,9 +126,18 @@ uint16_t TiltSensor::write(bool _rw, uint8_t reg_addr, uint8_t data) {
 uint16_t TiltSensor::read_register(uint8_t reg_addr) {
   this->write(0, reg_addr);
   uint16_t rx_data = this->write(0, 0);
-  logTrace("spi rx data %d", rx_data);
+  // logTrace("SPI reg 0x%X= 0x%X", reg_addr, rx_data);
 
   return (rx_data); // dummy write
+}
+
+void TiltSensor::write_word(uint8_t reg_addr, uint16_t data) {
+
+  diag_stat_t dta;
+  dta.full = data;
+
+  write(1, reg_addr, dta.low_byte);
+  write(1, reg_addr + 1, dta.high_byte);
 }
 
 void TiltSensor::turn_off() {
@@ -132,30 +149,33 @@ void TiltSensor::turn_on() {
   vdd1.output();
   vdd2.output();
 
-  vdd1 = vdd2 = 1;
+  vdd1 = 1;
+  vdd2 = 1;
   ThisThread::sleep_for(200); // 156ms quoted on datasheet
 }
 
 int TiltSensor::test_connection() {
   uint16_t prod_id = this->read_register(INC_PROD_ID);
-  logDebug("Tilt sensor Product-Id: %d", prod_id);
   return (INC_ID == prod_id);
 }
 
-void TiltSensor::begin() {
-  MBED_ASSERT(test_connection());
+void TiltSensor::setup() {
   int flash_save_required = false;
 
+  MBED_ASSERT(test_connection());
+  logDebug("ADIS16210 present");
+
   // software reset
-  this->write(1, INC_GLOB_CMD, 0x80);
+  this->write(1, INC_GLOB_CMD, _soft_reset);
   ThisThread::sleep_for(100);
+  logDebug("tilt soft reset");
 
   // self test
-  this->write(1, INC_GLOB_CMD, 0x04);
+  this->write(1, INC_GLOB_CMD, _self_test);
   ThisThread::sleep_for(100);
 
   // flash memory test
-  this->write(1, INC_GLOB_CMD, 0x10);
+  this->write(1, INC_GLOB_CMD, _flash_test);
   ThisThread::sleep_for(100);
 
   // DIO1 Configuration
@@ -168,12 +188,11 @@ void TiltSensor::begin() {
 
   // Orientation
   // Z-Axis gravity vector, polarity positive (antenna pointing up), 2 axes mode
-  if (flash_save_required || this->read_register(INC_MSC_CTRL) != 0x0202) {
-    this->write(1, INC_MSC_CTRL, 0x02);
-    this->write(1, INC_MSC_CTRL + 1, 0x02);
+  if (flash_save_required || this->read_register(INC_MSC_CTRL) != 0x0002) {
+    this->write_word(INC_MSC_CTRL, 0x0002);
     flash_save_required = true;
   }
-  MBED_ASSERT(this->read_register(INC_MSC_CTRL) == 0x0202);
+  MBED_ASSERT(this->read_register(INC_MSC_CTRL) == 0x0002);
 
   // digital filtering
   // AVG_CNT value m=9 n=512 averages fs=1Hz (table 23)
@@ -185,7 +204,7 @@ void TiltSensor::begin() {
 
   // save settings to flash
   if (flash_save_required) {
-    this->write(1, INC_GLOB_CMD, 0x40);
+    this->write(1, INC_GLOB_CMD, _save_to_flash);
     logDebug("ADIS16210 configuration saved to flash");
   }
   ThisThread::sleep_for(100);
@@ -197,17 +216,150 @@ void TiltSensor::begin() {
   MBED_ASSERT(!temp);
 }
 
-void TiltSensor::update_tilt() {
-  // data_ready is active low
+/*
+ * @param [In] alarm_threshold: alarm thershold in milli g's
+ */
+void TiltSensor::setup_alarms(uint16_t alarm_threshold) {
+  int flash_save_required = false;
+  uint16_t threshold = roundf(alarm_threshold * 16.384);
 
-  while (data_ready)
-    ;
-  this->_pitch = this->read_register(INC_XINCL_OUT);
+  // clear diag_status
+  this->write(1, INC_GLOB_CMD, _clear_diag_stat);
 
-  while (data_ready)
-    ;
-  this->_roll = this->read_register(INC_YINCL_OUT);
+  /***************************** ALARM CONTROL ****************************/
+  // X,y,z accel, dynamic alarms, more than threshold
+  if (flash_save_required || this->read_register(INC_ALM_CTRL) != 0x7707) {
+    write_word(INC_ALM_CTRL, 0x7707);
+    flash_save_required = true;
+  }
+  MBED_ASSERT(this->read_register(INC_ALM_CTRL) == 0x7707);
 
-  pitch = _pitch * this->INC_SCALE;
-  roll = _roll * this->INC_SCALE;
+  /***************************** Number of Samples for Alarm trigger ********/
+  // 1 sample for x,y,z
+  if (flash_save_required || this->read_register(INC_ALM_SMPL_X) != 1) {
+    this->write(1, INC_ALM_SMPL_X, 1);
+    flash_save_required = true;
+  }
+  MBED_ASSERT(this->read_register(INC_ALM_SMPL_X) == 1);
+  if (flash_save_required || this->read_register(INC_ALM_SMPL_Y) != 1) {
+    this->write(1, INC_ALM_SMPL_Y, 1);
+    flash_save_required = true;
+  }
+  MBED_ASSERT(this->read_register(INC_ALM_SMPL_Y) == 1);
+  if (flash_save_required || this->read_register(INC_ALM_SMPL_Z) != 1) {
+    this->write(1, INC_ALM_SMPL_Z, 1);
+    flash_save_required = true;
+  }
+  MBED_ASSERT(this->read_register(INC_ALM_SMPL_Z) == 1);
+
+  /***************************** Alarm magnutude **********************/
+  if (flash_save_required || this->read_register(INC_ALM_MAG_X) != threshold) {
+    write_word(INC_ALM_MAG_X, threshold);
+    flash_save_required = true;
+  }
+  MBED_ASSERT(this->read_register(INC_ALM_MAG_X) == threshold);
+  if (flash_save_required || this->read_register(INC_ALM_MAG_Y) != threshold) {
+    write_word(INC_ALM_MAG_Y, threshold);
+    flash_save_required = true;
+  }
+  MBED_ASSERT(this->read_register(INC_ALM_MAG_Y) == threshold);
+  if (flash_save_required || this->read_register(INC_ALM_MAG_Z) != threshold) {
+    write_word(INC_ALM_MAG_Z, threshold);
+    flash_save_required = true;
+  }
+  MBED_ASSERT(this->read_register(INC_ALM_MAG_Z) == threshold);
+
+  // save settings to flash
+  if (flash_save_required) {
+    this->write(1, INC_GLOB_CMD, _save_to_flash);
+    logDebug("ADIS16210 Alarm settings saved to flash");
+  }
+  ThisThread::sleep_for(100);
+
+  uint16_t temp = this->read_register(INC_DIAG_STAT);
+  if (temp) {
+    logError("tilt sensor DIAG_STAT= 0x%x", temp);
+  }
+  MBED_ASSERT(!temp);
+}
+
+/* Checks if Alarm x,y,z are trigerred. IT clears diag register
+ * @return True if alarm is trigerred
+ */
+bool TiltSensor::is_alarm_triggered() {
+  diag_stat_t reg;
+  bool ret = false;
+
+  reg.full = this->read_register(INC_DIAG_STAT);
+  // logDebug("diag=0x%x", reg.full);
+
+  if (sample_count == 1)
+    // on first sample gravity vector has a 1g spike
+    ret = false;
+  else if (reg.alarm_x || reg.alarm_y || reg.alarm_z) {
+    ret = true;
+  }
+
+  this->write(1, INC_GLOB_CMD, _clear_diag_stat);
+  return ret;
+}
+
+/*  start tilt measurement
+ * @return 0 for success. -1 if movement thresholds are exceeded during static
+ * measurement
+ */
+int TiltSensor::start_measurement() {
+  LowPowerTimer t;
+  int16_t pitch_raw, roll_raw;
+  data_ready.enable_irq();
+
+  //##########################
+  sample_count = 0;
+  this->pitch_stat.reset();
+  this->roll_stat.reset();
+  t.start();
+
+  while (t.read() < _sample_duration) {
+    if (data_rdy_flag) {
+      pitch_raw = this->read_register(INC_XINCL_OUT);
+      roll_raw = this->read_register(INC_YINCL_OUT);
+      this->pitch_stat.update(pitch_raw);
+      this->roll_stat.update(roll_raw);
+      data_rdy_flag = false;
+
+      this->update_vdd();
+      logDebug("%d) raw pitch=%d, raw roll=%d, vdd=%f", sample_count, pitch_raw,
+               roll_raw, vdd);
+    }
+    if (is_alarm_triggered()) {
+      logDebug("moved");
+      return -1;
+    }
+
+    ThisThread::sleep_for(200);
+  }
+
+  t.stop();
+  //##########################
+
+  data_ready.disable_irq();
+  this->pitch_stat.finalise(&pitch_raw, NULL, NULL);
+  this->roll_stat.finalise(&roll_raw, NULL, NULL);
+  pitch = pitch_raw * this->INC_SCALE;
+  roll = roll_raw * this->INC_SCALE;
+
+  // logDebug("raw pitch=%d, raw roll=%d", pitch_raw, roll_raw);
+  logDebug("pitch=%f, roll=%f", pitch, roll);
+
+  return 0;
+}
+
+void TiltSensor::update_tilt_isr() {
+  data_rdy_flag = true;
+  sample_count++;
+}
+
+void TiltSensor::update_vdd() {
+  uint16_t volt = this->read_register(INC_SUPPLY_OUT);
+  this->vdd = volt * this->ADIS_VDD_SCALE;
 }

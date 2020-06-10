@@ -23,15 +23,15 @@ const int HOUR_IN_MIN = 60; // in minutes
 const int MIN_IN_SEC = 60;  // in seconds
 
 ConfigFile::ConfigFile() {
+
   strcpy(filename, "system.conf");
   FIRST_LAST_WORD = 0x55;
   _active_period_index = 0;
 
-  if (this->config_exist()) {
-    update_cache();
+  if (update_cache())
     return;
-  }
-  // else: create cached config
+
+  // fill in default values since we couldnt update cache from file
   config_cache._first_word = this->FIRST_LAST_WORD;
   config_cache._last_word = this->FIRST_LAST_WORD;
 
@@ -45,14 +45,16 @@ ConfigFile::ConfigFile() {
   config_cache.accel_low_pass_filter = ACCEL_LPF;
   config_cache.accel_sample_rate = ACCEL_SAMPLE_RATE;
   config_cache.tilt_measurement_period = MEASUREMENT_PERIOD;
+}
 
-  // tm time = {.tm_sec = 0, .tm_min = 0, .tm_hour = 0};
-  // time_t secs = mktime(&time);
-  // set_time(secs);
+ConfigFile *ConfigFile::getInstance() {
+  static ConfigFile instance; // Guaranteed to be destroyed.
+                              // Instantiated on first use.
+  return &instance;
 }
 
 /* Returns true if the config file exists on the flash */
-int ConfigFile::config_exist() {
+int ConfigFile::config_on_flash() {
   std::vector<mDot::mdot_file> files = dot->listUserFiles();
 
   while (!files.empty()) {
@@ -68,9 +70,7 @@ int ConfigFile::config_exist() {
 int ConfigFile::update_cache() {
   int ret;
 
-  logInfo("using existing settings");
-
-  if (!config_exist())
+  if (!config_on_flash())
     return -1;
 
   if (!dot->readUserFile(this->filename, config_cache._byteArray,
@@ -82,7 +82,7 @@ int ConfigFile::update_cache() {
     return -1;
   }
 
-  logInfo("read settings in flash successfully");
+  logInfo("read application settings from flash successfully");
   return 0;
 }
 
@@ -103,7 +103,7 @@ int ConfigFile::update_flash() {
   config_cache._last_word = this->FIRST_LAST_WORD;
   int ret;
 
-  if (config_exist()) {
+  if (config_on_flash()) {
     if (!dot->deleteUserFile(this->filename))
       return -1;
   }

@@ -1723,7 +1723,7 @@ int InvMpu::mpu_read_fifo(short *gyro, short *accel, unsigned long *timestamp,
   fifo_count = (data[0] << 8) | data[1];
   if (fifo_count < packet_size)
     return 0;
-  logDebug("FIFO count: %hd\n", fifo_count);
+  // logDebug("FIFO count: %hd\n", fifo_count);
   if (fifo_count > (st.hw->max_fifo >> 1)) {
     /* FIFO is 50% full, better check overflow bit. */
     if (readBytes(st.hw->addr, st.reg->int_status, 1, data))

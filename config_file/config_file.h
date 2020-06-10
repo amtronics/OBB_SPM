@@ -50,23 +50,13 @@ private:
   int16_t FIRST_LAST_WORD;
   flash_config_t config_cache;
   uint8_t _active_period_index;
-  int config_exist();
+
+  int config_on_flash();
   ConfigFile();
 
 public:
-  static ConfigFile &getInstance() {
-    static ConfigFile instance; // Guaranteed to be destroyed.
-                                // Instantiated on first use.
-    ConfigFile();
-    return instance;
-  }
-  // We can use the better technique of deleting the methods
-  // we don't want.
-  // Note: Scott Meyers mentions in his Effective Modern
-  //       C++ book, that deleted functions should generally
-  //       be public as it results in better error messages
-  //       due to the compilers behavior to check accessibility
-  //       before deleted status
+  static ConfigFile *getInstance();
+  // We can use the better technique of deleting the methods we don't want.
   ConfigFile(ConfigFile const &) = delete;
   void operator=(ConfigFile const &) = delete;
 

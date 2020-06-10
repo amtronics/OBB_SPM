@@ -37,12 +37,15 @@ int main() {
   MBED_ASSERT(dot);
   dot->setEvents(&events); // attach the custom events handler
 
+  // make sure library logging is turned on
+  dot->setLogLevel(mts::MTSLog::DEBUG_LEVEL);
+
   if (!dot->getStandbyFlag() && !dot->getPreserveSession()) {
     lora_initialise();
   }
   display_config();
 
-  flash_config = &ConfigFile::getInstance();
+  flash_config = ConfigFile::getInstance();
   configure_check();
 
   Imu accel(flash_config->get_accel_lp_threshold(),
@@ -50,11 +53,12 @@ int main() {
             flash_config->get_accel_low_pass_filter(),
             flash_config->get_accel_sample_rate(), ACCEL_FSR);
 
-  accel.begin();
+  accel.setup();
 
   TiltSensor inclin(flash_config->get_tilt_measurement_period());
   inclin.turn_on();
-  inclin.begin();
+  inclin.setup();
+  inclin.setup_alarms(flash_config->get_accel_lp_threshold());
   inclin.turn_off();
 
   int join_success, period_check_success = false;
@@ -68,19 +72,25 @@ int main() {
   dot->setLogLevel(mts::MTSLog::NONE_LEVEL);
 #endif
 
+  unsigned char count;
   while (true) {
     payload.reset();
 
+#ifndef __DEBUG__
     // join network if not joined
     if (!dot->getNetworkJoinStatus()) {
       join_success = !join_network();
     }
+#endif
 
     period_check_success = !flash_config->active_period_check(
         &active_period_id, &sleep_duration, &period_flag);
 
-/*  refer to Main.h diagram for details*/
+    logDebug("id:%d, dur:%d, flag:%d", active_period_id, sleep_duration,
+             period_flag);
+
 #ifndef __DEBUG__
+    /*  refer to Main.h diagram for details*/
     if (!period_check_success) {
       // condition #1
       sleep_wake_rtc(3600); // cant figure out the time - sleep for 1hour and
@@ -129,8 +139,17 @@ int main() {
 #endif
 
 #ifdef __DEBUG__
-    payload.addAccelerometer(ACCEL_MEAN_CH, 1.1, 2.2, 3.3);
-    send_data(payload.getBuffer(), payload.getSize());
+    logDebug("testing inclin.");
+    inclin.turn_on();
+    inclin.start_measurement();
+    inclin.turn_off();
+
+    // payload.addTilt(ROLL_CH, inclin.roll);
+    // payload.addTilt(PITCH_CH, inclin.pitch);
+    // send_data(payload.getBuffer(), payload.getSize());
+    logDebug("testing accel.");
+    accel.start_measurement();
+
     sleep_wake_rtc_or_interrupt(10);
 #endif
   }

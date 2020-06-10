@@ -11,12 +11,9 @@ uint32_t portH[6];
 void lora_initialise() {
 
   // start from a well-known state
-  logInfo("defaulting Dot configuration");
-  dot->resetConfig();
+  // logInfo("defaulting Dot configuration");
+  // dot->resetConfig();
   dot->resetNetworkSession();
-
-  // make sure library logging is turned on
-  dot->setLogLevel(mts::MTSLog::DEBUG_LEVEL);
 
   // update configuration if necessary
   // in AUTO_OTA mode the session is automatically saved, so saveNetworkSession

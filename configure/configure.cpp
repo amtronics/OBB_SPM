@@ -60,20 +60,18 @@ void configure_begin() {
     ret = flash_config->set_tilt_measurement_period(atoi(rx_param));
   } while (ret);
 
-  /*
-    for (int i = 0; i < 4; i++) {
-      do {
-        sprintf(prompt, "Enter Active period %d start time in minutes:", i + 1);
-        getline(prompt, rx_param, sizeof(rx_param));
+  for (int i = 0; i < 4; i++) {
+    do {
+      sprintf(prompt, "Enter Active period %d start time in minutes:", i + 1);
+      getline(prompt, rx_param, sizeof(rx_param));
 
-        sprintf(prompt, "Enter Active period %d stop time in minutes:", i + 1);
-        getline(prompt, rx_param2, sizeof(rx_param2));
+      sprintf(prompt, "Enter Active period %d stop time in minutes:", i + 1);
+      getline(prompt, rx_param2, sizeof(rx_param2));
 
-        ret =
-            flash_config->set_active_period((atoi(rx_param)),
-    (atoi(rx_param2))); } while (ret);
-    }
-  */
+      ret =
+          flash_config->set_active_period((atoi(rx_param)), (atoi(rx_param2)));
+    } while (ret);
+  }
 
   do {
     strcpy(prompt, "Enter time (Hour):");

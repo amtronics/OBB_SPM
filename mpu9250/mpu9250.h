@@ -20,40 +20,42 @@
 #include "inv_mpu.h"
 #include "mDot.h"
 #include "mbed.h"
+#include "statistics.h"
 
 class Imu {
 private:
   InvMpu mpu9250;
-  unsigned short _accel_sens;
   const int FIFO_BUFFER_SIZE = 512; // Max FIFO buffer size
+  float BUFF_FILL_TIME;
   unsigned short _LP_threshold;
   unsigned short _LP_frequency;
   unsigned short _LPF;
   unsigned short _sample_rate;
   unsigned short _FSR;
+  WelfordOnlineStats x_stat, y_stat, z_stat;
+  int16_t ax_raw, ay_raw, az_raw;
+  int update_fifo(unsigned char *count);
 
 public:
-  short ax, ay, az;
+  float ax, ay, az;
 
   Imu(uint16_t threshold, uint16_t lp_frequency, uint16_t low_pass_filter,
       uint16_t sample_frequency, uint16_t accel_fullscale);
 
-  void begin();
+  void setup();
   int set_accel_fsr(unsigned char fsr);
   int set_accel_lpf(unsigned short lpf);
   int set_sample_rate(unsigned short rate);
   int is_data_ready(void);
   int update_accel(void);
-  int update_fifo(unsigned char *count);
   int reset_fifo(void);
   short is_wake_on_motion(void);
-  float calcAccel(int axis);
   int run_calibration();
   int lp_motion_interrupt(unsigned char enable);
   int sleep(unsigned char enable);
+  void start_measurement(void);
 
   // API
-  
 };
 
 #endif // MPU9250_H

@@ -59,5 +59,6 @@
 #define MAX_MSG_SIZE DYNAMIC_MSG_SIZE
 #else
 #define MAX_MSG_SIZE STATIC_MSG_SIZE
+#endif
 
 #endif // CH_MAPPING_H

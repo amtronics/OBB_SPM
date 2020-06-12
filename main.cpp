@@ -16,13 +16,13 @@
  */
 
 #include "main.h"
-#include "DS1820.h"
 #include "RadioEvent.h"
 #include "adis16210.h"
 #include "configure.h"
 #include "dot_util.h"
 #include "mpu9250.h"
 #include "settings_mpu9250.h"
+#include "temp_volt.h"
 
 #define __DEBUG__
 
@@ -66,9 +66,7 @@ int main() {
   inclin.setup_alarms(flash_config->get_accel_lp_threshold());
   inclin.turn_off();
 
-  DS1820 temperature_sensor;
-  temperature_sensor.
-  temperature_sensor.turn_off();
+  TempVolt meta_sensor;
 
   int join_success, period_check_success = false;
   int process_payload_f = false;
@@ -158,10 +156,14 @@ int main() {
 
       logDebug("testing accel.");
       accel.start_measurement();
-      payload.addAccelerometer(ACCEL_MEAN_CH, accel.ax_mean, accel.ay_mean,
-                               accel.az_mean);
-      payload.addAccelerometer(ACCEL_SD_CH, accel.ax_sd, accel.ay_sd,
-                               accel.az_sd);
+      // payload.addAccelerometer(ACCEL_MEAN_CH, accel.ax_mean, accel.ay_mean,
+      //                         accel.az_mean);
+      // payload.addAccelerometer(ACCEL_SD_CH, accel.ax_sd, accel.ay_sd,
+      //                         accel.az_sd);
+
+      meta_sensor.update();
+      payload.addTemperature(TEMPERATURE_CH, meta_sensor.temperature);
+      payload.addVoltage(BATT_VOLT_CH, meta_sensor.batt_voltage);
 
       send_data(payload.getBuffer(), payload.getSize());
       sleep_wake_rtc_or_interrupt(10);

@@ -93,9 +93,6 @@
 #define INC_ZACCL_BIAS 0x74
 //	2	R/W	Calibration,	z-axis	accelerometer internal	bias
 
-volatile bool data_rdy_flag = false;
-volatile int sample_count = 0;
-
 TiltSensor::TiltSensor(uint16_t sample_duration)
     : spi(SPI_MOSI, SPI_MISO, SPI_SCK, SPI_NSS, use_gpio_ssel),
       vdd1(PA_13, PIN_INPUT, PullNone, 0), vdd2(PA_14, PIN_INPUT, PullNone, 0),
@@ -106,6 +103,9 @@ TiltSensor::TiltSensor(uint16_t sample_duration)
   spi.format(16, 3);
   spi.frequency(1000000);
   _sample_duration = sample_duration;
+
+  data_rdy_flag = false;
+  sample_count = 0;
 
   data_ready.fall(callback(this, &TiltSensor::update_tilt_isr));
   data_ready.disable_irq();
@@ -195,12 +195,12 @@ void TiltSensor::setup() {
   MBED_ASSERT(this->read_register(INC_MSC_CTRL) == 0x0002);
 
   // digital filtering
-  // AVG_CNT value m=9 n=512 averages fs=1Hz (table 23)
-  if (flash_save_required || this->read_register(INC_AVG_CNT) != 0x09) {
-    this->write(1, INC_AVG_CNT, 0x09);
+  // AVG_CNT value m=5 n=32 averages fs=16Hz (table 23)
+  if (flash_save_required || this->read_register(INC_AVG_CNT) != 0x05) {
+    this->write(1, INC_AVG_CNT, 0x05);
     flash_save_required = true;
   }
-  MBED_ASSERT(this->read_register(INC_AVG_CNT) == 0x09);
+  MBED_ASSERT(this->read_register(INC_AVG_CNT) == 0x05);
 
   // save settings to flash
   if (flash_save_required) {
@@ -209,11 +209,17 @@ void TiltSensor::setup() {
   }
   ThisThread::sleep_for(100);
 
-  uint16_t temp = this->read_register(INC_DIAG_STAT);
-  if (temp) {
-    logError("tilt sensor DIAG_STAT= 0x%x", temp);
+  diag_stat_t diag;
+  diag.full = this->read_register(INC_DIAG_STAT);
+  diag.data_ready = 0;
+  if (diag.low_byte) {
+    logError("tilt sensor DIAG_STAT= 0x%x", diag.full);
   }
-  MBED_ASSERT(!temp);
+
+  MBED_ASSERT(!diag.flash_test);
+  MBED_ASSERT(!diag.self_test);
+  MBED_ASSERT(!diag.vdd_too_high);
+  // MBED_ASSERT(!diag.vdd_too_low);
 }
 
 /*
@@ -224,7 +230,7 @@ void TiltSensor::setup_alarms(uint16_t alarm_threshold) {
   uint16_t threshold = roundf(alarm_threshold * 16.384);
 
   // clear diag_status
-  this->write(1, INC_GLOB_CMD, _clear_diag_stat);
+  // this->write(1, INC_GLOB_CMD, _clear_diag_stat);
 
   /***************************** ALARM CONTROL ****************************/
   // X,y,z accel, dynamic alarms, more than threshold
@@ -275,12 +281,6 @@ void TiltSensor::setup_alarms(uint16_t alarm_threshold) {
     logDebug("ADIS16210 Alarm settings saved to flash");
   }
   ThisThread::sleep_for(100);
-
-  uint16_t temp = this->read_register(INC_DIAG_STAT);
-  if (temp) {
-    logError("tilt sensor DIAG_STAT= 0x%x", temp);
-  }
-  MBED_ASSERT(!temp);
 }
 
 /* Checks if Alarm x,y,z are trigerred. IT clears diag register
@@ -293,14 +293,14 @@ bool TiltSensor::is_alarm_triggered() {
   reg.full = this->read_register(INC_DIAG_STAT);
   // logDebug("diag=0x%x", reg.full);
 
-  if (sample_count == 1)
+  if (sample_count <= 1) {
     // on first sample gravity vector has a 1g spike
     ret = false;
-  else if (reg.alarm_x || reg.alarm_y || reg.alarm_z) {
+    this->write(1, INC_GLOB_CMD, _clear_diag_stat);
+  } else if (reg.alarm_x || reg.alarm_y || reg.alarm_z) {
     ret = true;
   }
 
-  this->write(1, INC_GLOB_CMD, _clear_diag_stat);
   return ret;
 }
 
@@ -327,16 +327,17 @@ int TiltSensor::start_measurement() {
       this->roll_stat.update(roll_raw);
       data_rdy_flag = false;
 
-      this->update_vdd();
-      logDebug("%d) raw pitch=%d, raw roll=%d, vdd=%f", sample_count, pitch_raw,
-               roll_raw, vdd);
+      // this->update_vdd();
+      // logDebug("%d) raw pitch=%d, raw roll=%d, vdd=%f", sample_count,
+      // pitch_raw,
+      //         roll_raw, vdd);
     }
     if (is_alarm_triggered()) {
       logDebug("moved");
       return -1;
     }
 
-    ThisThread::sleep_for(200);
+    ThisThread::sleep_for(20);
   }
 
   t.stop();
@@ -351,6 +352,7 @@ int TiltSensor::start_measurement() {
   // logDebug("raw pitch=%d, raw roll=%d", pitch_raw, roll_raw);
   logDebug("pitch=%f, roll=%f", pitch, roll);
 
+  this->write(1, INC_GLOB_CMD, _clear_diag_stat);
   return 0;
 }
 

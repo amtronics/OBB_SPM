@@ -32,6 +32,9 @@ Imu::Imu(uint16_t threshold, uint16_t lp_frequency, uint16_t low_pass_filter,
   _FSR = accel_fullscale;
 
   BUFF_FILL_TIME = FIFO_BUFFER_SIZE / (3 * 2 * sample_frequency);
+  this->x_stat.reset();
+  this->y_stat.reset();
+  this->z_stat.reset();
 }
 
 void Imu::setup() {
@@ -84,46 +87,55 @@ int Imu::set_sample_rate(unsigned short rate) {
 }
 
 void Imu::start_measurement(void) {
-  int sample_count, stationery_sample_count = 0;
-  unsigned char remaining = 1;
-  int16_t dx, dy, dz;
-  // this->x_stat.reset();
-  // this->y_stat.reset();
-  // this->z_stat.reset();
-  this->reset_fifo();
-
-  while (true) {
-    while (remaining) {
-      update_fifo(&remaining);
-      dx = this->x_stat.update(this->ax_raw);
-      dy = this->y_stat.update(this->ay_raw);
-      dz = this->z_stat.update(this->az_raw);
-      sample_count++;
-
-      if (dx < this->_LP_threshold && dy < this->_LP_threshold &&
-          dz < this->_LP_threshold) {
-        stationery_sample_count++;
-      } else {
-        stationery_sample_count = 0;
-      }
-    }
-    if (stationery_sample_count > (this->_sample_rate / 2))
-      break;
-    ThisThread::sleep_for(1000); // wait for buffer to fill
-  }
-
-  x_stat.finalise(&ax_raw, NULL, NULL);
-  y_stat.finalise(&ay_raw, NULL, NULL);
-  z_stat.finalise(&az_raw, NULL, NULL);
-  logDebug("RAW: ax=%i, ay=%i, az=%i", ax_raw, ay_raw, az_raw);
 
   unsigned short sensitivity;
   mpu9250.mpu_get_accel_sens(&sensitivity);
-  ax = (float)ax_raw / sensitivity;
-  ay = (float)ay_raw / sensitivity;
-  az = (float)az_raw / sensitivity;
+  float threshold = this->_LP_threshold * sensitivity / 1000; // mG to RAW
+  int16_t dx, dy, dz;
+  unsigned char remaining = 1;
+  LowPowerTimer t;
+  unsigned int hysterisis_cnt = 0, loop_cnt = 0;
 
-  logDebug("sample count=%i, ax=%f, ay=%f, az=%f", sample_count, ax, ay, az);
+  this->reset_fifo(); // start by clearing fifo
+  t.start();
+  while (t.read() < MAX_SAMPLE_DUR) {
+    while (fifo_available() > 0) {
+      read_fifo();
+      dx = this->x_stat.update(this->ax_raw);
+      dy = this->y_stat.update(this->ay_raw);
+      dz = this->z_stat.update(this->az_raw);
+
+      if (dx < threshold && dy < threshold && dz < threshold)
+        hysterisis_cnt++;
+      else
+        hysterisis_cnt = 0;
+    } // done reading all samples in the buffer
+
+    loop_cnt++;
+    if (hysterisis_cnt > (this->_sample_rate / 2)) { // 0.5s
+      break;
+    }
+    ThisThread::sleep_for(500); // wait for buffer to partially fill
+  }
+
+  t.stop();
+  // logDebug("hys=%d, loop=%d, cnt=%llu", hysterisis_cnt, loop_cnt,
+  //         x_stat.get_count());
+
+  int16_t ax_sd_raw, ay_sd_raw, az_sd_raw;
+  x_stat.finalise(&ax_raw, &ax_sd_raw, NULL);
+  y_stat.finalise(&ay_raw, &ay_sd_raw, NULL);
+  z_stat.finalise(&az_raw, &az_sd_raw, NULL);
+
+  ax_mean = (float)ax_raw / sensitivity;
+  ay_mean = (float)ay_raw / sensitivity;
+  az_mean = (float)az_raw / sensitivity;
+
+  ax_sd = (float)ax_sd_raw / sensitivity;
+  ay_sd = (float)ay_sd_raw / sensitivity;
+  az_sd = (float)az_sd_raw / sensitivity;
+  logDebug("ax=%f(%f), ay=%f(%f), az=%f(%f)", ax_mean, ax_sd, ay_mean, ay_sd,
+           az_mean, az_sd);
 }
 
 int Imu::is_data_ready(void) {
@@ -143,12 +155,12 @@ int Imu::update_accel(void) {
   return 0;
 }
 
-int Imu::update_fifo(unsigned char *count) {
+int Imu::read_fifo(void) {
   short accel[3];
   unsigned char sensors;
+  unsigned char count;
 
-  if (mpu9250.mpu_read_fifo(NULL, accel, NULL, &sensors, count)) {
-    count = 0;
+  if (mpu9250.mpu_read_fifo(NULL, accel, NULL, &sensors, &count)) {
     return -1;
   }
 
@@ -178,6 +190,19 @@ int Imu::lp_motion_interrupt(unsigned char enable) {
   }
 
   return mpu9250.mpu_lp_motion_interrupt(this->_LP_threshold, 0, freq);
+}
+
+unsigned short Imu::fifo_available(void) {
+  unsigned char MPU9250_FIFO_COUNTH = 0x72;
+  unsigned char MPU9250_FIFO_COUNTL = 0x73;
+
+  unsigned char fifoH, fifoL;
+  if (mpu9250.mpu_read_reg(MPU9250_FIFO_COUNTH, &fifoH) != 0)
+    return 0;
+  if (mpu9250.mpu_read_reg(MPU9250_FIFO_COUNTL, &fifoL) != 0)
+    return 0;
+
+  return (fifoH << 8) | fifoL;
 }
 
 int Imu::run_calibration() {

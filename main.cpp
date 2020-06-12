@@ -16,9 +16,12 @@
  */
 
 #include "main.h"
+#include "DS1820.h"
 #include "RadioEvent.h"
+#include "adis16210.h"
 #include "configure.h"
 #include "dot_util.h"
+#include "mpu9250.h"
 #include "settings_mpu9250.h"
 
 #define __DEBUG__
@@ -41,10 +44,12 @@ int main() {
   dot->setLogLevel(mts::MTSLog::DEBUG_LEVEL);
 
   if (!dot->getStandbyFlag() && !dot->getPreserveSession()) {
+    // dot->resetConfig(); // start from a well-known state
+    // dot->resetNetworkSession();
     lora_initialise();
   }
-  display_config();
 
+  display_config();
   flash_config = ConfigFile::getInstance();
   configure_check();
 
@@ -60,6 +65,10 @@ int main() {
   inclin.setup();
   inclin.setup_alarms(flash_config->get_accel_lp_threshold());
   inclin.turn_off();
+
+  DS1820 temperature_sensor;
+  temperature_sensor.
+  temperature_sensor.turn_off();
 
   int join_success, period_check_success = false;
   int process_payload_f = false;
@@ -139,18 +148,25 @@ int main() {
 #endif
 
 #ifdef __DEBUG__
-    logDebug("testing inclin.");
-    inclin.turn_on();
-    inclin.start_measurement();
-    inclin.turn_off();
+    while (true) {
+      logDebug("testing inclin.");
+      inclin.turn_on();
+      inclin.start_measurement();
+      inclin.turn_off();
+      payload.addTilt(ROLL_CH, inclin.roll);
+      payload.addTilt(PITCH_CH, inclin.pitch);
 
-    // payload.addTilt(ROLL_CH, inclin.roll);
-    // payload.addTilt(PITCH_CH, inclin.pitch);
-    // send_data(payload.getBuffer(), payload.getSize());
-    logDebug("testing accel.");
-    accel.start_measurement();
+      logDebug("testing accel.");
+      accel.start_measurement();
+      payload.addAccelerometer(ACCEL_MEAN_CH, accel.ax_mean, accel.ay_mean,
+                               accel.az_mean);
+      payload.addAccelerometer(ACCEL_SD_CH, accel.ax_sd, accel.ay_sd,
+                               accel.az_sd);
 
-    sleep_wake_rtc_or_interrupt(10);
+      send_data(payload.getBuffer(), payload.getSize());
+      sleep_wake_rtc_or_interrupt(10);
+    }
+
 #endif
   }
   return 0;

@@ -26,6 +26,7 @@ class Imu {
 private:
   InvMpu mpu9250;
   const int FIFO_BUFFER_SIZE = 512; // Max FIFO buffer size
+  const int MAX_SAMPLE_DUR = 10;
   float BUFF_FILL_TIME;
   unsigned short _LP_threshold;
   unsigned short _LP_frequency;
@@ -34,10 +35,11 @@ private:
   unsigned short _FSR;
   WelfordOnlineStats x_stat, y_stat, z_stat;
   int16_t ax_raw, ay_raw, az_raw;
-  int update_fifo(unsigned char *count);
+  int read_fifo();
 
 public:
-  float ax, ay, az;
+  float ax_mean, ay_mean, az_mean;
+  float ax_sd, ay_sd, az_sd;
 
   Imu(uint16_t threshold, uint16_t lp_frequency, uint16_t low_pass_filter,
       uint16_t sample_frequency, uint16_t accel_fullscale);
@@ -54,6 +56,7 @@ public:
   int lp_motion_interrupt(unsigned char enable);
   int sleep(unsigned char enable);
   void start_measurement(void);
+  unsigned short fifo_available(void);
 
   // API
 };

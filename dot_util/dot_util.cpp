@@ -10,11 +10,6 @@ uint32_t portH[6];
 
 void lora_initialise() {
 
-  // start from a well-known state
-  // logInfo("defaulting Dot configuration");
-  // dot->resetConfig();
-  dot->resetNetworkSession();
-
   // update configuration if necessary
   // in AUTO_OTA mode the session is automatically saved, so saveNetworkSession
   // and restoreNetworkSession are not needed
@@ -26,7 +21,7 @@ void lora_initialise() {
   }
 
   // To preserve session over power-off or reset enable this flag
-  dot->setPreserveSession(false);
+  dot->setPreserveSession(true);
 
   // network ID = crc64(network name)
   // network KEY = cmac(network passphrase)

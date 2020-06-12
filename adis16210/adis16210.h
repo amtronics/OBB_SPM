@@ -31,6 +31,8 @@ private:
   const uint16_t INC_ID = 0x3F52;
   const float INC_SCALE = 180.0 / 32768.0;
   const float ADIS_VDD_SCALE = 5.0 / 32768.0;
+  volatile bool data_rdy_flag;
+  volatile int sample_count;
 
   uint16_t write(bool _rw, uint8_t reg_addr, uint8_t data = 0x00);
   uint16_t read_register(uint8_t reg_addr);

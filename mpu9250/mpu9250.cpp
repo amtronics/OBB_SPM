@@ -35,6 +35,8 @@ Imu::Imu(uint16_t threshold, uint16_t lp_frequency, uint16_t low_pass_filter,
   this->x_stat.reset();
   this->y_stat.reset();
   this->z_stat.reset();
+
+  this->activation_counts = 0;
 }
 
 void Imu::setup() {
@@ -47,6 +49,9 @@ void Imu::setup() {
   MBED_ASSERT(!ret);
 
   ret = mpu9250.mpu_set_sensors(INV_XYZ_ACCEL);
+  MBED_ASSERT(!ret);
+
+  ret = mpu9250.mpu_set_int_latched(true);
   MBED_ASSERT(!ret);
 
   ret = mpu9250.mpu_configure_fifo(INV_XYZ_ACCEL);
@@ -62,14 +67,8 @@ void Imu::setup() {
   MBED_ASSERT(!ret);
 }
 
-int Imu::sleep(unsigned char enable) {
-  unsigned char sensors = INV_XYZ_ACCEL;
-  if (enable) {
-    sensors = 0; // driver will put the imu to sleep if no sensor is detected
-  }
-
-  return mpu9250.mpu_set_sensors(sensors);
-}
+int Imu::sleep() { return mpu9250.mpu_set_sensors(0); }
+int Imu::wake() { return mpu9250.mpu_set_sensors(INV_XYZ_ACCEL); }
 
 int Imu::set_accel_fsr(unsigned char fsr) {
   int ret;
@@ -94,7 +93,7 @@ void Imu::start_measurement(void) {
   int16_t dx, dy, dz;
   unsigned char remaining = 1;
   LowPowerTimer t;
-  unsigned int hysterisis_cnt = 0, loop_cnt = 0;
+  unsigned int hysterisis_cnt = 0;
 
   this->reset_fifo(); // start by clearing fifo
   t.start();
@@ -111,7 +110,6 @@ void Imu::start_measurement(void) {
         hysterisis_cnt = 0;
     } // done reading all samples in the buffer
 
-    loop_cnt++;
     if (hysterisis_cnt > (this->_sample_rate / 2)) { // 0.5s
       break;
     }
@@ -119,23 +117,18 @@ void Imu::start_measurement(void) {
   }
 
   t.stop();
-  // logDebug("hys=%d, loop=%d, cnt=%llu", hysterisis_cnt, loop_cnt,
-  //         x_stat.get_count());
 
-  int16_t ax_sd_raw, ay_sd_raw, az_sd_raw;
-  x_stat.finalise(&ax_raw, &ax_sd_raw, NULL);
-  y_stat.finalise(&ay_raw, &ay_sd_raw, NULL);
-  z_stat.finalise(&az_raw, &az_sd_raw, NULL);
+  ax_mean = (float)x_stat.Mean() / sensitivity;
+  ay_mean = (float)y_stat.Mean() / sensitivity;
+  az_mean = (float)z_stat.Mean() / sensitivity;
 
-  ax_mean = (float)ax_raw / sensitivity;
-  ay_mean = (float)ay_raw / sensitivity;
-  az_mean = (float)az_raw / sensitivity;
+  ax_sd = (float)x_stat.StandardDeviation() / sensitivity;
+  ay_sd = (float)y_stat.StandardDeviation() / sensitivity;
+  az_sd = (float)z_stat.StandardDeviation() / sensitivity;
 
-  ax_sd = (float)ax_sd_raw / sensitivity;
-  ay_sd = (float)ay_sd_raw / sensitivity;
-  az_sd = (float)az_sd_raw / sensitivity;
-  logDebug("ax=%f(%f), ay=%f(%f), az=%f(%f)", ax_mean, ax_sd, ay_mean, ay_sd,
-           az_mean, az_sd);
+  activation_counts += 1;
+  logInfo("ax=%f(%f), ay=%f(%f), az=%f(%f)", ax_mean, ax_sd, ay_mean, ay_sd,
+          az_mean, az_sd);
 }
 
 int Imu::is_data_ready(void) {
@@ -175,21 +168,19 @@ int Imu::read_fifo(void) {
 
 int Imu::reset_fifo(void) { return mpu9250.mpu_reset_fifo(); }
 
-short Imu::is_wake_on_motion(void) {
+bool Imu::is_wake_on_motion(void) {
   short status;
   mpu9250.mpu_get_int_status(&status);
-  return (MPU_INT_STATUS_MOT & status);
+  return !!(MPU_INT_STATUS_MOT & status);
 }
 
 int Imu::lp_motion_interrupt(unsigned char enable) {
-  unsigned short freq = this->_LP_frequency;
+  unsigned short freq = enable ? this->_LP_frequency : 0;
+  int ret = mpu9250.mpu_lp_motion_interrupt(this->_LP_threshold, 0, freq);
 
-  if (!enable) {
-    // this will disable the LP mode
-    freq = 0;
-  }
-
-  return mpu9250.mpu_lp_motion_interrupt(this->_LP_threshold, 0, freq);
+  short INT_STATUS;
+  mpu9250.mpu_get_int_status(&INT_STATUS);
+  return ret;
 }
 
 unsigned short Imu::fifo_available(void) {

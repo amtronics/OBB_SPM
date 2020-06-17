@@ -333,7 +333,7 @@ int TiltSensor::start_measurement() {
       //         roll_raw, vdd);
     }
     if (is_alarm_triggered()) {
-      logDebug("moved");
+      logInfo("moved");
       return -1;
     }
 
@@ -344,13 +344,11 @@ int TiltSensor::start_measurement() {
   //##########################
 
   data_ready.disable_irq();
-  this->pitch_stat.finalise(&pitch_raw, NULL, NULL);
-  this->roll_stat.finalise(&roll_raw, NULL, NULL);
-  pitch = pitch_raw * this->INC_SCALE;
-  roll = roll_raw * this->INC_SCALE;
+  pitch = (float)pitch_stat.Mean() * this->INC_SCALE;
+  roll = (float)roll_stat.Mean() * this->INC_SCALE;
 
   // logDebug("raw pitch=%d, raw roll=%d", pitch_raw, roll_raw);
-  logDebug("pitch=%f, roll=%f", pitch, roll);
+  logInfo("pitch=%f, roll=%f", pitch, roll);
 
   this->write(1, INC_GLOB_CMD, _clear_diag_stat);
   return 0;

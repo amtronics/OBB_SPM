@@ -27,28 +27,28 @@
  5             temp.       temperature (0.1 degrees celcius)
  6             AIn         battery volts (0.01 volts)
  7             DigIn       Active Period ID
- 8             DigIn       Activation Counts
+ 8             Illumin     Activation Counts
 */
 
 #define ACCEL_MEAN_CH 1
 #define ACCEL_SD_CH 2
-#define ACCEL_SIZE LPP_ACCELEROMETER_SIZE
+#define ACCEL_SIZE (LPP_ACCELEROMETER_SIZE + 2)
 
 #define ROLL_CH 3
 #define PITCH_CH 4
-#define TILT_SIZE LPP_TEMPERATURE_SIZE
+#define TILT_SIZE (LPP_TEMPERATURE_SIZE + 2)
 
 #define TEMPERATURE_CH 5
-#define TEMPERATURE_SIZE LPP_TEMPERATURE_SIZE
+#define TEMPERATURE_SIZE (LPP_TEMPERATURE_SIZE + 2)
 
 #define BATT_VOLT_CH 6
-#define VOLT_SIZE LPP_VOLTAGE_SIZE
+#define VOLT_SIZE (LPP_VOLTAGE_SIZE + 2)
 
-#define PERIOD_ID 7
-#define ID_SIZE LPP_DIGITAL_INPUT_SIZE
+#define PERIOD_ID_CH 7
+#define ID_SIZE (LPP_DIGITAL_INPUT_SIZE + 2)
 
-#define COUNTS 8
-#define COUNTS_SIZE LPP_DIGITAL_INPUT_SIZE
+#define COUNTS_CH 8
+#define COUNTS_SIZE (LPP_LUMINOSITY_SIZE + 2)
 
 #define STATIC_MSG_SIZE                                                        \
   (TILT_SIZE + TILT_SIZE + TEMPERATURE_SIZE + VOLT_SIZE + ID_SIZE)

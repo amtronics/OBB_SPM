@@ -20,61 +20,45 @@
 #include "mbed.h"
 
 class WelfordOnlineStats {
-private:
-  uint64_t _count;
-  float _mean;
-  float _m2;
-  int16_t _old_value;
-
 public:
-  WelfordOnlineStats() {
-    _count = 0;
-    _mean = 0;
-    _m2 = 0;
-    _old_value = 0;
-  }
+  WelfordOnlineStats() : m_n(0) {}
 
-  void reset() {
-    _count = 0;
-    _mean = 0;
-    _m2 = 0;
-    _old_value = 0;
-  }
+  void reset() { m_n = 0; }
 
-  uint64_t get_count() { return _count; }
+  int16_t update(int16_t x) {
+    m_n++;
 
-  /* For a new value newValue, compute the new count, new mean, the new M2.
-   * mean accumulates the mean of the entire dataset
-   * M2 aggregates the squared distance from the mean
-   * count aggregates the number of samples seen so far
-   * @param [in] new_value: new data point
-   * @return: absolute diff between new and previous data points
-   */
-  int16_t update(int16_t new_value) {
-    _count++;
-    float delta = new_value - _mean;
-    _mean += delta / _count;
-    float delta2 = new_value - _mean;
-    _m2 += delta * delta2;
+    // See Knuth TAOCP vol 2, 3rd edition, page 232
+    if (m_n == 1) {
+      m_oldM = m_newM = x;
+      m_oldS = 0.0;
+      old_x = 0;
+    } else {
+      m_newM = m_oldM + (x - m_oldM) / m_n;
+      m_newS = m_oldS + (x - m_oldM) * (x - m_newM);
 
-    int16_t dx = abs(new_value - _old_value);
-    _old_value = new_value;
+      // set up for next iteration
+      m_oldM = m_newM;
+      m_oldS = m_newS;
+    }
+
+    int16_t dx = abs(x - old_x);
+    old_x = x;
     return dx;
   }
 
-  // Retrieve the mean, variance and sample variance from an aggregate
-  int finalise(int16_t *mean, int16_t *variance, int16_t *sample_variance) {
-    if (_count < 2)
-      return -1;
+  int NumDataValues() const { return m_n; }
 
-    if (mean)
-      *mean = (int16_t)(_mean);
-    if (variance)
-      *variance = (int16_t)(_m2 / _count);
-    if (sample_variance)
-      *sample_variance = (int16_t)(_m2 / (_count - 1));
-    return 0;
-  }
+  double Mean() const { return (m_n > 0) ? m_newM : 0.0; }
+
+  double Variance() const { return ((m_n > 1) ? m_newS / (m_n - 1) : 0.0); }
+
+  double StandardDeviation() const { return sqrt(Variance()); }
+
+private:
+  int m_n;
+  double m_oldM, m_newM, m_oldS, m_newS;
+  int16_t old_x;
 };
 
 #endif // STATISTICS_H

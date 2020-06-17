@@ -94,7 +94,8 @@ void configure_begin() {
     printf("Time = %s", ctime(&secs));
   } while (ret);
 
-  flash_config->update_flash();
+  if (flash_config->update_flash())
+    logError("couldnt save new config to flash");
 }
 
 void configure_check() {

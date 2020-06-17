@@ -40,6 +40,7 @@ private:
 public:
   float ax_mean, ay_mean, az_mean;
   float ax_sd, ay_sd, az_sd;
+  uint16_t activation_counts;
 
   Imu(uint16_t threshold, uint16_t lp_frequency, uint16_t low_pass_filter,
       uint16_t sample_frequency, uint16_t accel_fullscale);
@@ -51,10 +52,11 @@ public:
   int is_data_ready(void);
   int update_accel(void);
   int reset_fifo(void);
-  short is_wake_on_motion(void);
+  bool is_wake_on_motion(void);
   int run_calibration();
   int lp_motion_interrupt(unsigned char enable);
-  int sleep(unsigned char enable);
+  int sleep();
+  int wake();
   void start_measurement(void);
   unsigned short fifo_available(void);
 

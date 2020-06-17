@@ -334,7 +334,7 @@ uint8_t CayenneLPP::addDigitalInput(uint8_t channel, uint32_t value) {
 }
 
 uint8_t CayenneLPP::addCounts(uint8_t channel, uint32_t value) {
-  return addField(LPP_DIGITAL_INPUT, channel, value);
+  return addField(LPP_LUMINOSITY, channel, value);
 }
 
 uint8_t CayenneLPP::addPeriod(uint8_t channel, uint32_t value) {

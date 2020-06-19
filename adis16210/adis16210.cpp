@@ -211,15 +211,13 @@ void TiltSensor::setup() {
 
   diag_stat_t diag;
   diag.full = this->read_register(INC_DIAG_STAT);
-  diag.data_ready = 0;
-  if (diag.low_byte) {
-    logError("tilt sensor DIAG_STAT= 0x%x", diag.full);
-  }
-
   MBED_ASSERT(!diag.flash_test);
   MBED_ASSERT(!diag.self_test);
   MBED_ASSERT(!diag.vdd_too_high);
-  // MBED_ASSERT(!diag.vdd_too_low);
+  if (diag.vdd_too_low) {
+    update_vdd();
+    logError("TiltSensor Vdd too low (%f)", this->vdd);
+  }
 }
 
 /*

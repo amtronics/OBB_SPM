@@ -67,7 +67,7 @@ public:
 
   // This functions act only on the cached copy
   int set_active_period(uint16_t start, uint16_t end);
-  int get_active_period(uint8_t id, uint16_t *start, uint16_t *end);
+  active_period_t get_active_period(uint8_t id);
 
   int set_accel_lp_threshold(uint16_t param);
   uint16_t get_accel_lp_threshold();

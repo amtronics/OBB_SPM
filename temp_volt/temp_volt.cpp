@@ -61,9 +61,7 @@ void TempVolt::update() {
   }
 
   // get battery voltage mean and scaled
-  int16_t raw_mean;
-  volt_stat.finalise(&raw_mean, NULL, NULL);
-  this->batt_voltage = raw_mean * batt_voltage_scale;
+  this->batt_voltage = (float)volt_stat.Mean() * batt_voltage_scale;
 
   while (!temp_rdy_flag)
     ThisThread::sleep_for(10);

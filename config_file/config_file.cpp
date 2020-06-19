@@ -147,15 +147,17 @@ int ConfigFile::set_active_period(uint16_t start, uint16_t end) {
   return 0;
 }
 
-int ConfigFile::get_active_period(uint8_t id, uint16_t *start, uint16_t *end) {
+active_period_t ConfigFile::get_active_period(uint8_t id) {
+  active_period_t ret;
+
   // valid id numbers are 0,1,2,3
   if (id > 3)
-    return -1;
+    id = id % 4;
 
-  *start = config_cache.active_periods[id].start_time;
-  *end = config_cache.active_periods[id].end_time;
+  ret.start_time = config_cache.active_periods[id].start_time;
+  ret.end_time = config_cache.active_periods[id].end_time;
 
-  return 0;
+  return ret;
 }
 
 int ConfigFile::set_accel_lp_threshold(uint16_t param) {

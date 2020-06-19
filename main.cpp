@@ -21,6 +21,7 @@
 #include "configure.h"
 #include "dot_util.h"
 #include "mpu9250.h"
+#include "period_action.h"
 #include "settings_mpu9250.h"
 #include "temp_volt.h"
 
@@ -28,31 +29,6 @@ mDot *dot = NULL;
 Serial pc(USBTX, USBRX, 115200);
 CayenneLPP payload(MAX_MSG_SIZE);
 ConfigFile *flash_config = NULL;
-
-enum class ActionType {
-  SAMPLE_NONE_SLEEP_DUR = 1,
-  SAMPLE_NONE_SLEEP_DUR_IRQ = 2,
-  SAMPLE_TILT_SLEEP_DUR_IRQ_SEND_TILT = 3,
-  SAMPLE_ACC_SLEEP_DUR_IRQ = 4,
-  SAMPLE_NONE_SLEEP_DUR_SEND_ACC = 5
-};
-
-ActionType &operator++(ActionType &f) {
-  switch (f) {
-  case ActionType::SAMPLE_NONE_SLEEP_DUR:
-    return f = ActionType::SAMPLE_NONE_SLEEP_DUR_IRQ;
-  case ActionType::SAMPLE_NONE_SLEEP_DUR_IRQ:
-    return f = ActionType::SAMPLE_TILT_SLEEP_DUR_IRQ_SEND_TILT;
-  case ActionType::SAMPLE_TILT_SLEEP_DUR_IRQ_SEND_TILT:
-    return f = ActionType::SAMPLE_ACC_SLEEP_DUR_IRQ;
-  case ActionType::SAMPLE_ACC_SLEEP_DUR_IRQ:
-    return f = ActionType::SAMPLE_NONE_SLEEP_DUR_SEND_ACC;
-  case ActionType::SAMPLE_NONE_SLEEP_DUR_SEND_ACC:
-    return f = ActionType::SAMPLE_NONE_SLEEP_DUR;
-  }
-}
-
-void period_check(ActionType *mode, uint32_t *sleep_duration);
 
 // main() runs in its own thread in the OS
 int main() {
@@ -72,12 +48,12 @@ int main() {
     lora_initialise();
   }
 
-  display_config();
   flash_config = ConfigFile::getInstance();
   configure_check();
+  display_config();
 
-  Imu accel(/* flash_config->get_accel_lp_threshold()*/ 100,
-            /* flash_config->get_accel_lp_frequency()*/ 5,
+  Imu accel(flash_config->get_accel_lp_threshold(),
+            flash_config->get_accel_lp_frequency(),
             flash_config->get_accel_low_pass_filter(),
             flash_config->get_accel_sample_rate(), ACCEL_FSR);
 
@@ -90,10 +66,16 @@ int main() {
   inclin.turn_off();
 
   TempVolt meta_sensor;
+  PeriodActionMock pa;
+  pa.run();
+  exit(1);
+  // PeriodAction pa;
+  // pa.print_periods();
 
   uint32_t sleep_duration;
-  int active_period_id = 3;
-  ActionType mode = ActionType::SAMPLE_NONE_SLEEP_DUR;
+  int8_t active_period_id;
+  PeriodAction::ActionType mode = PeriodAction::SAMPLE_NONE_SLEEP_DUR;
+
   unsigned char count;
 
   while (true) {
@@ -109,26 +91,33 @@ int main() {
       join_network();
     }
 
-    // period_check(&mode, &sleep_duration);
-    sleep_duration = 20;
-    logInfo("period mode:%d, sleep dur:%d, interrupt:%d", mode, sleep_duration,
-            accel.is_wake_on_motion());
+    pa.period_check();
+    mode = pa.mode;
+    sleep_duration = pa.sleep_duration;
+    active_period_id = pa.period_id;
+
+    logInfo("period mode:%d, sleep dur:%d, period_id=%d, interrupt:%d", mode,
+            sleep_duration, active_period_id, accel.is_wake_on_motion());
 
     switch (mode) {
-    case ActionType::SAMPLE_NONE_SLEEP_DUR:
+    case PeriodAction::SAMPLE_NONE_SLEEP_DUR:
       accel.sleep();
       inclin.turn_off();
       break;
 
-    case ActionType::SAMPLE_NONE_SLEEP_DUR_IRQ:
+    case PeriodAction::SAMPLE_NONE_SLEEP_DUR_IRQ:
       accel.wake();
       accel.lp_motion_interrupt(true);
       inclin.turn_off();
       break;
 
-    case ActionType::SAMPLE_TILT_SLEEP_DUR_IRQ_SEND_TILT:
+    case PeriodAction::SAMPLE_TILT_SLEEP_DUR_IRQ_SEND_TILT:
       inclin.turn_on();
-      inclin.start_measurement();
+      while (inclin.start_measurement()) {
+        inclin.turn_off();
+        sleep_wake_rtc_only(5);
+        inclin.turn_on();
+      }
       inclin.turn_off();
       payload.addTilt(ROLL_CH, inclin.roll);
       payload.addTilt(PITCH_CH, inclin.pitch);
@@ -141,7 +130,7 @@ int main() {
       accel.lp_motion_interrupt(true);
       break;
 
-    case ActionType::SAMPLE_ACC_SLEEP_DUR_IRQ:
+    case PeriodAction::SAMPLE_ACC_SLEEP_DUR_IRQ:
       accel.wake();
       accel.lp_motion_interrupt(false);
       accel.start_measurement();
@@ -149,7 +138,7 @@ int main() {
       inclin.turn_off();
       break;
 
-    case ActionType::SAMPLE_NONE_SLEEP_DUR_SEND_ACC:
+    case PeriodAction::SAMPLE_NONE_SLEEP_DUR_SEND_ACC:
       payload.addAccelerometer(ACCEL_MEAN_CH, accel.ax_mean, accel.ay_mean,
                                accel.az_mean);
       payload.addAccelerometer(ACCEL_SD_CH, accel.ax_sd, accel.ay_sd,
@@ -166,107 +155,24 @@ int main() {
     }
 
     switch (mode) {
-    case ActionType::SAMPLE_NONE_SLEEP_DUR:
-    case ActionType::SAMPLE_NONE_SLEEP_DUR_SEND_ACC:
+    case PeriodAction::SAMPLE_NONE_SLEEP_DUR:
+    case PeriodAction::SAMPLE_NONE_SLEEP_DUR_SEND_ACC:
       sleep_wake_rtc_only(sleep_duration);
       break;
 
-    case ActionType::SAMPLE_NONE_SLEEP_DUR_IRQ:
-    case ActionType::SAMPLE_TILT_SLEEP_DUR_IRQ_SEND_TILT:
-    case ActionType::SAMPLE_ACC_SLEEP_DUR_IRQ:
+    case PeriodAction::SAMPLE_NONE_SLEEP_DUR_IRQ:
+    case PeriodAction::SAMPLE_TILT_SLEEP_DUR_IRQ_SEND_TILT:
+    case PeriodAction::SAMPLE_ACC_SLEEP_DUR_IRQ:
       sleep_wake_rtc_or_interrupt(sleep_duration);
       // sleep_wake_interrupt_only();
       break;
+
+    default:
+      break;
     }
 
-    ++mode;
+    //++mode;
   }
 
   return 0;
-}
-
-enum class active_period_f {
-  _inactive = -1,
-  _period_mid = 0,
-  _period_start = 1,
-  _period_end = 2
-};
-
-void period_check(ActionType *mode, uint32_t *sleep_duration) {
-
-  const int HOUR_IN_MIN = 60, MIN_IN_SEC = 60;
-  const int PERIOD_MARGIN_MIN = 2;
-
-  uint16_t start, end;
-  uint8_t active_period_id;
-  active_period_f period_section = active_period_f::_inactive;
-
-  time_t epoch_seconds = time(NULL);
-  if (epoch_seconds == (time_t)-1) {
-    // error getting time, cant decide which period we are in
-    *mode = ActionType::SAMPLE_NONE_SLEEP_DUR;
-    *sleep_duration = 30 * MIN_IN_SEC;
-    return;
-  }
-
-  tm *now_time = localtime(&epoch_seconds);
-  uint16_t now_minutes = now_time->tm_hour * HOUR_IN_MIN + now_time->tm_min;
-
-  for (int id = 0; id < 4; id++) {
-    flash_config->get_active_period(id, &start, &end);
-    if (now_minutes < start) {
-      // inactive period
-      *sleep_duration = (start - now_minutes) * MIN_IN_SEC;
-      *mode = ActionType::SAMPLE_NONE_SLEEP_DUR;
-      return;
-    }
-
-    if (now_minutes >= start && now_minutes <= end) {
-      // active period
-      // 2min check for start/end of an active period
-      if (now_minutes <= start + PERIOD_MARGIN_MIN) {
-        period_section = active_period_f::_period_start;
-      } else if (now_minutes >= end - PERIOD_MARGIN_MIN) {
-        period_section = active_period_f::_period_end;
-      } else {
-        period_section = active_period_f::_period_mid;
-      }
-
-      bool join_success = dot->getNetworkJoinStatus();
-
-      switch (period_section) {
-      case active_period_f::_period_start:
-        *sleep_duration = (end - now_minutes - 1) * MIN_IN_SEC;
-        *mode = join_success ? ActionType::SAMPLE_TILT_SLEEP_DUR_IRQ_SEND_TILT
-                             : ActionType::SAMPLE_NONE_SLEEP_DUR_IRQ;
-        return;
-
-      case active_period_f::_period_mid:
-        *sleep_duration = (end - now_minutes - 1) * MIN_IN_SEC;
-        *mode = join_success ? ActionType::SAMPLE_ACC_SLEEP_DUR_IRQ
-                             : ActionType::SAMPLE_NONE_SLEEP_DUR_IRQ;
-        return;
-
-      case active_period_f::_period_end:
-        *sleep_duration = (start - now_minutes + 1) * MIN_IN_SEC;
-        *mode = join_success ? ActionType::SAMPLE_NONE_SLEEP_DUR_SEND_ACC
-                             : ActionType::SAMPLE_NONE_SLEEP_DUR;
-        return;
-
-      default:
-        logError("invalid active section");
-        break;
-      }
-    }
-  }
-
-  uint16_t last_end, first_start;
-  flash_config->get_active_period(3, &start, &last_end);
-  flash_config->get_active_period(0, &first_start, &end);
-
-  if (now_minutes > last_end) {
-    *sleep_duration = (first_start - now_minutes + 1) * MIN_IN_SEC;
-    *mode = ActionType::SAMPLE_NONE_SLEEP_DUR;
-  }
-  return;
 }

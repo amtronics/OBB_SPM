@@ -66,11 +66,8 @@ int main() {
   inclin.turn_off();
 
   TempVolt meta_sensor;
-  PeriodActionMock pa;
-  pa.run();
-  exit(1);
-  // PeriodAction pa;
-  // pa.print_periods();
+  PeriodAction pa;
+  pa.print_periods();
 
   uint32_t sleep_duration;
   int8_t active_period_id;

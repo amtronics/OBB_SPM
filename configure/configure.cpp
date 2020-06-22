@@ -81,17 +81,21 @@ void configure_begin() {
     strcpy(prompt, "Enter time (Second):");
     getline(prompt, rx_param3, 2);
 
-    tm time = {.tm_sec = atoi(rx_param3),
+    tm time_struct = {.tm_sec = atoi(rx_param3),
                .tm_min = atoi(rx_param2),
                .tm_hour = atoi(rx_param),
                .tm_mday = 1,
                .tm_mon = 0,
                .tm_year = 120};
 
-    time_t secs = mktime(&time);
+    time_t secs = mktime(&time_struct);
     ret = ((time_t)-1) == secs;
     set_time(secs);
-    printf("Time = %s", ctime(&secs));
+
+    secs = time(NULL);
+    char buffer[32];
+    strftime(buffer, 32, "%H:%M\n", localtime(&secs));
+    printf("Time = %s", buffer);
   } while (ret);
 
   if (flash_config->update_flash())

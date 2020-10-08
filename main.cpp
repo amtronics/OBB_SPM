@@ -116,8 +116,8 @@ int main() {
         inclin.turn_on();
       }
       inclin.turn_off();
-      payload.addTilt(ROLL_CH, inclin.roll);
-      payload.addTilt(PITCH_CH, inclin.pitch);
+      payload.addTilt(ROLL_CH, inclin.roll);   // mean roll
+      payload.addTilt(PITCH_CH, inclin.pitch); // mean pitch
       meta_sensor.update();
       payload.addTemperature(TEMPERATURE_CH, meta_sensor.temperature);
       payload.addVoltage(BATT_VOLT_CH, meta_sensor.batt_voltage);
@@ -167,8 +167,6 @@ int main() {
     default:
       break;
     }
-
-    //++mode;
   }
 
   return 0;

@@ -24,8 +24,9 @@
 class TiltSensor {
 private:
   SPI spi;
-  DigitalInOut vdd1, vdd2;
-  InterruptIn data_ready; // acitive low
+  DigitalInOut vdd1, vdd2; // These both need to be same direction and value
+                           // since they are shorted on PCB
+  InterruptIn data_ready;  // acitive low
   WelfordOnlineStats pitch_stat, roll_stat;
   uint16_t _sample_duration;
   const uint16_t INC_ID = 0x3F52;
